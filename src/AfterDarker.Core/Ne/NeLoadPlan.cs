@@ -80,16 +80,18 @@ public sealed record NeLoadPlan(NeImage Image, IReadOnlyList<PreparedNeSegment> 
     // debugger or an interactive lesson. Failure returns no partial load plan.
     public static NeLoadPlan CreateWithImportResolver(byte[] file,
         IReadOnlyList<NeSegmentPlacement> placements, Func<NeImport, FarPointer16> resolveImport,
-        Action<NePatch>? onPatch = null)
+        Action<NePatch>? onPatch = null, bool retainX87 = false, bool embeddedModule = false)
     {
         NeImage image = NeReader.Read(file);
-        // This milestone uses one shared automatic data segment, not task-local
-        // instances, self-loading DLLs, Win32, or executable startup conventions.
-        if (!image.Header.IsLibrary ||
+        // An embedded dispatcher uses its own DGROUP for SS. Its caller must
+        // separately verify identity and reserve that stack before entry.
+        bool validStack = embeddedModule
+            ? image.Header.StackSegment == image.Header.AutomaticDataSegment && image.Header.StackBytes > 0
+            : image.Header.StackSegment == 0 && image.Header.StackBytes == 0;
+        if (image.Header.IsLibrary == embeddedModule || !validStack ||
             (image.Header.Flags & NeFormat.HeaderFlags.DataModeMask) != NeFormat.HeaderFlags.SingleData ||
-            (image.Header.Flags & UnsupportedHeaderFlags) != 0 || image.Header.AutomaticDataSegment == 0 ||
-            image.Header.StackBytes != 0 || image.Header.StackSegment != 0)
-            throw new NotSupportedException("Loader requires a single-data Win16 DLL without a private stack, self-loader, Win32, or link-error flags.");
+            (image.Header.Flags & UnsupportedHeaderFlags) != 0 || image.Header.AutomaticDataSegment == 0)
+            throw new NotSupportedException(embeddedModule ? "Expected a single-data embedded module with stack in DGROUP." : "Loader requires a single-data Win16 DLL without a private stack, self-loader, Win32, or link-error flags.");
         if (placements.Count != image.Segments.Count || placements.Count > MaximumPreparedSegments ||
             placements.Select(p => p.Number).Distinct().Count() != placements.Count ||
             placements.Select(p => p.Selector).Distinct().Count() != placements.Count ||
@@ -131,6 +133,30 @@ public sealed record NeLoadPlan(NeImage Image, IReadOnlyList<PreparedNeSegment> 
         // copied code/data; we do not update the original file's tables.
         foreach (NeRelocation relocation in image.Relocations)
         {
+            if (retainX87 && relocation.Kind == NeFormat.RelocationFlags.OsFixup)
+            {
+                // Keep the hardware instruction and claim its bytes in the same
+                // overlap ledger as actual writes. Never follow it as a chain.
+                var code = byNumber[relocation.SegmentNumber];
+                int widthNeeded = relocation.Target1 is 2 or 3 or 4 ? 3 : 2;
+                if (code.Source.IsData || relocation.SourceOffset > code.Source.FileBytes - widthNeeded)
+                    throw new InvalidDataException("x87 site outside stored code.");
+                var site = code.Bytes.AsSpan(relocation.SourceOffset, widthNeeded);
+                bool recognized = relocation.Target1 switch
+                {
+                    2 => site is [0x9B, 0x36, >= 0xD8 and <= 0xDF],
+                    3 => site is [0x9B, 0x2E, >= 0xD8 and <= 0xDF],
+                    4 => site is [0x9B, 0x26, >= 0xD8 and <= 0xDF],
+                    5 => site is [0x9B, >= 0xD8 and <= 0xDF],
+                    6 => site is [0x90, 0x9B],
+                    _ => false
+                };
+                if (!recognized || relocation.Flags != 7 || relocation.Target2 != 0 ||
+                    relocation.AddressType != NeFormat.AddressTypes.Offset16)
+                    throw new NotSupportedException($"Unrecognized x87 OS fixup at S{relocation.SegmentNumber}:{relocation.SourceOffset:X4}.");
+                Patch(code, relocation.SourceOffset, site.ToArray(), $"retain x87 form {relocation.Target1}", relocation);
+                continue;
+            }
             if (relocation.Kind == NeFormat.RelocationFlags.OsFixup ||
                 (relocation.Flags & ~NeFormat.RelocationFlags.KindMask) != 0 ||
                 relocation.AddressType is not (NeFormat.AddressTypes.Selector16 or
@@ -181,7 +207,7 @@ public sealed record NeLoadPlan(NeImage Image, IReadOnlyList<PreparedNeSegment> 
         // prologues need the DLL's data selector so they can establish DS even
         // when called from another module whose DS points somewhere else.
         ushort dataSelector = segments.Single(s => s.Source.Number == image.Header.AutomaticDataSegment).Placement.Selector;
-        foreach (NeEntry entry in image.Entries.Where(e => e.Exported && e.SharedData && e.Address is not null))
+        foreach (NeEntry entry in image.Entries.Where(e => !embeddedModule && e.Exported && e.SharedData && e.Address is not null))
         {
             NeAddress address = entry.Address!.Value;
             PreparedNeSegment segment = segments.Single(s => s.Source.Number == address.SegmentNumber);

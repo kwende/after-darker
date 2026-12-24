@@ -22,6 +22,13 @@ public sealed class NeResourceCatalog
     /// <summary>Copy an identified payload; names compare without case and missing resources return null.</summary>
     public byte[]? Find(NeResourceIdentifier type, NeResourceIdentifier identifier)
     {
+        var resource = Resolve(type, identifier);
+        return resource is null ? null : file.AsSpan(resource.FileOffset, resource.Length).ToArray();
+    }
+
+    /// <summary>Resolve names and ordinals to the same resource directory entry.</summary>
+    internal NeResource? Resolve(NeResourceIdentifier type, NeResourceIdentifier identifier)
+    {
         if (type.Number is null || identifier.Number is null)
         {
             var aliases = Aliases.Where(alias => Matches(alias.Type, type) && Matches(alias.Id, identifier)).ToArray();
@@ -34,7 +41,7 @@ public sealed class NeResourceCatalog
         }
         var matches = resources.Where(resource => Matches(resource.Type, type) && Matches(resource.Id, identifier)).ToArray();
         if (matches.Length > 1) throw new InvalidDataException("Ambiguous duplicate NE resource identity.");
-        return matches.Length == 0 ? null : file.AsSpan(matches[0].FileOffset, matches[0].Length).ToArray();
+        return matches.SingleOrDefault();
     }
     private static bool Matches(NeResourceIdentifier first, NeResourceIdentifier second) =>
         first.Number is ushort number ? second.Number == number : second.Number is null &&
