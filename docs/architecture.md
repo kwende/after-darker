@@ -137,9 +137,32 @@ ABI words to typed arguments; the API class contains no emulator/stack handling.
 supplies two resident global blocks and an empty environment, with separate
 far-call and DOS-interrupt dispatch after the native hooks return. Public
 synthetic programs verify those same boundaries. Hash-specific local tests
-verify original guest state. Tutorial 09 continues the same guest into drawing;
-no general allocator is implemented.
+verify original guest state. Tutorial 09 continues the same guest into drawing.
 See [the initialization walkthrough](tutorial-08-mondrian-initialize.md).
+
+### Dynamic guest storage
+
+At installation the GDT has a null entry, 32 static slots and 2,048 initially
+empty data slots. Its five pages start at 0x00300000. The NE loader retains
+its separate 16-segment file policy. Dynamic slots use disjoint 64 KiB address
+ranges starting at 0x01000000. No backing pages are committed for idle slots.
+The first dynamic selector is 0108h. Static mapping rejects overlap with
+either reserved range.
+
+At a stopped import boundary, the [data segment pool](../src/AfterDarker.Runtime/SegmentedGuest.DataSegments.cs)
+maps zeroed pages, writes the requested inclusive limit and reloads data
+registers that still hold a reused selector. The base stays fixed. Freeing
+clears the entry and unmaps the pages before recycling the slot. At most
+16 MiB of these page-rounded mappings can be live in one guest. Pool capacity
+and the byte budget are host policy. Guest loads and stores in this arena have
+an additional range check because Unicorn 2.1.3 allowed a read in mapped page
+padding past the descriptor limit. Host copies use checked selector translation.
+An old numeric selector can identify a new allocation after reuse.
+
+The [Win16 contract](win16-implementations.md#fixed-global-allocations) owns
+the mapping from handle to guest pointer. Only the fixed allocation class
+requires equality between handle and selector. The machine layer never
+interprets Win16 flags. Successful shutdown requires no guest-owned blocks.
 
 `AfterDarker.Runtime.MondrianSession` now owns that persistent execution state
 explicitly. Construction loads/maps; `Initialize` executes startup and the two
@@ -153,7 +176,17 @@ execution after a fault, and access after disposal. See
 Sessions now default to bounded recent diagnostics (256 calls, phases and
 interrupts each), with separate saturating 64-bit totals and fixed-key import
 counts. The educational bounded lessons explicitly request full recording.
-CPU instruction limits use independent per-invocation counts. `CopyPixelsTo`
+Each `ModuleProfile<TState>.InstructionLimit` bounds one invocation. It
+defaults to 50,000 visits. `AfterDarkSession` accepts an explicit override for
+diagnostics. `SegmentedGuest` rejects values outside 1–8,000,000 and counts
+across all resumes from imports and DOS interrupts. [Penrose](research/penrose-regions.md)
+alone uses the upper bound for bursts of geometry generation. Its 4,096
+service exits, three-second native slice and five-second accumulated native
+time checks remain independent. These are execution guards, not a frame rate
+or a wall-clock guarantee. A requested stop lets the active guest call
+return before CLOSE and any WEP.
+
+`CopyPixelsTo`
 fills host-owned reusable RGB buffers; tutorial capture compares two arrays and
 passes a borrowed read-only span to its synchronous PNG sink. This implements
 the retention/buffer step without adding clock, scheduling or UI behavior.
@@ -556,6 +589,19 @@ in `finally`. Bitmap-source reads are unaffected by source-DC clipping.
 Canonical one-bit resources expand through destination text/background colors.
 These services introduce no WPF dependency or change to `IAnimationSession`.
 Region ownership is visible through additive `PlaybackResult` diagnostics.
+
+[Penrose](research/penrose-regions.md) exercises the difference between drawing
+and region creation. Both use the same integer polygon scanlines. Regions retain
+complete signed coverage as disjoint rectangles, including geometry outside the
+destination. Painting applies the DC clip later. An opt-in host drawing area
+populates `AD_MODULE.hDrawRgn`. It can be read and selected but stays outside
+the guest's deletable handles and leak counts.
+
+[Mountains](research/mountains.md) uses the same scanlines with a fill rule
+stored on each DC. `Polygon` reads that state and `CreatePolygonRgn` takes
+its rule from the call. The guest supplies text bytes and colors to a bounded
+software font renderer. Input remains host-owned, so the guest observes all
+keys and buttons released. The guest controls landscape timing.
 
 [Gravity](research/gravity-execution.md) adds separately owned color bitmaps and
 memory DCs. A DC owns drawing attributes and a bitmap selection; deleting the DC

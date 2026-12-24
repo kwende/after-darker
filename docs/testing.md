@@ -4,6 +4,10 @@ The console application and automated tests serve complementary purposes.
 Tutorials expose a small, runnable mechanism. Tests preserve its contract as
 the implementation grows. Neither replaces the other.
 
+Private tests for [Wrap Around, Rose, Down the Drain, Warp and Starry Night](research/five-originals.md#reproduction)
+use `TestLocalFive=true` with the collection root in `AFTER_DARKER_MODULE_DIRECTORY`.
+Public tests exercise the new ABI, loader and raster behavior without original files.
+
 ## Run the suite
 
 Use the same Windows x64/.NET 10/Visual Studio C++ build prerequisites as the
@@ -37,12 +41,13 @@ is verified; an interactive Test Explorer session remains a manual check.
 
 | Category | Cases | What is established |
 | --- | ---: | --- |
-| Unit | 200 | Descriptor/frame layout, NE metadata/SDK plans/relocations, host record fields, lock lifetime, DOS date/time packing, invalid-input rejection, lossless PNG encoding, ring retention, reusable pixel buffers, initial-image ownership/validation, monotonic timing, pacing, concurrent latest-frame transfer, pen ownership/capacity, supported-file rejection, local-heap identity, locking, fragmentation, growth, reuse and bounds; intermediate image matching, ownership and bounds |
-| Conformance | 117 | Actual Unicorn execution: arithmetic, near/far calls, imported-call marshaling/results/cleanup, guest dereferences of locked blocks, protected-mode DOS interrupt stop/resume, bounded failures, rectangle and pen/line ABIs, and software rectangles compared with native Windows PatBlt, bounded interrupt history with per-call budgets, and 1,500 line cases compared with native GDI, plus explicit startup-register and checked stack-frame contracts, by-value POINT arguments, stock black-pen lookup, unused Fade Away import guards, local-heap implicit DS, guest writes, unsigned allocation failure and Pascal cleanup; shared GetCurrentTime/GetTickCount DWORD clock and bounded larger service budgets |
+| Unit | 214 | Profile instruction limits, descriptor/frame layout, NE metadata/SDK plans/relocations, host record fields, lock lifetime, DOS date/time packing, invalid-input rejection, lossless PNG encoding, ring retention, reusable pixel buffers, initial-image ownership/validation, monotonic timing, pacing, concurrent latest-frame transfer, pen ownership/capacity, supported-file rejection, local-heap identity, locking, fragmentation, growth, reuse and bounds; intermediate image matching, ownership and bounds |
+| Conformance | 168 | Actual Unicorn execution: arithmetic, near/far calls, imported-call marshaling/results/cleanup, guest dereferences of locked blocks, protected-mode DOS interrupt stop/resume, bounded failures, rectangle and pen/line ABIs, and software rectangles compared with native Windows PatBlt, bounded interrupt history with per-call budgets, and 1,500 line cases compared with native GDI, plus explicit startup-register and checked stack-frame contracts, by-value POINT arguments, stock black-pen lookup, unused Fade Away import guards, local-heap implicit DS, guest writes, unsigned allocation failure and Pascal cleanup; shared GetCurrentTime/GetTickCount DWORD clock and bounded larger service budgets, fixed global blocks, selector reuse, exhaustion and guest page bounds, polygon regions, frames, coordinate conversion, open line paths, counted status text, input polls and DC-local fill mode |
 | Tutorial | 12 | Five CPU/heap lessons, NE inspection, and six relocation report/step/cancel/file-path checks using generated input |
-| **Default total** | **329** | All passing on the current Windows x64 development host; no Watcom or private file required |
+| Other public tests | 20 | ScrollDC behavior and native comparisons, catalog discovery, artifact selection and engine probe |
+| **Default total** | **414** | All passing on the current Windows x64 development host. No Watcom or private file required. |
 | Toolchain (opt-in) | 12 | Three real-DLL metadata cases plus nine startup/export/exit execution, ABI, failure, mutation, trace, and console checks |
-| **With Watcom** | **341** | Includes rebuilding the project-owned Win16 fixture |
+| **Default plus Watcom** | **426** | Includes rebuilding the project-owned Win16 fixture |
 | LocalModule (opt-in) | 34 | Original initialization plus deterministic 30-frame capture, 180-frame removal path, slower timing gate, capture-budget failure, eight session lifetime/state/failure cases, and six retention/buffer cases including 5,000 draws; live timing, CLOSE/WEP, failure, cancellation and restart |
 | LocalSpiralGyra (opt-in) | 7 | Original colored line rendering, five speeds, independent deterministic guests, pen reuse and CLOSE/WEP |
 | LocalRainstorm (opt-in) | 9 | 300 draws with unchanged instruction count, exact intermediate flash pixels at three sizes, 452 deterministic draws through two flashes, cancellation during a live flash, dimension extremes, cleanup and exact-artifact rejection |
@@ -57,7 +62,12 @@ is verified; an interactive Test Explorer session remains a manual check.
 | LocalStainedGlass (opt-in) | 7 | 2,000 draws through all ten new imports, varied seeds/sizes, independent guests, object/heap cleanup and artifact rejection |
 | LocalGravity (opt-in) | 7 | 1,000 silent original draws, varied sizes/seeds, independent bitmaps, advancing live time, input rejection and bitmap/DC/sound cleanup |
 | LocalBitmapFamily (opt-in) | 20 | Four original modules: 600 draws each, size/seed variation, live timing, independent guests, input rejection, bitmap/DC/region cleanup |
-| **With all fourteen opt-ins** | **471** | Requires the compiler and all sixteen supported private modules |
+| LocalPuzzle (opt-in) | 4 | Original ScrollDC guest output and bounded shutdown at four sizes |
+| LocalFive (opt-in) | 8 | Wrap Around, Rose, Down the Drain, Warp and Starry Night playback |
+| LocalPenrose (opt-in) | 13 | Fixed global heap, first changing frame, all tile styles, region use, stop during layout and shutdown at three sizes |
+| PenroseSoak (opt-in) | 3 | 12,000 and 6,000 deterministic draws plus a seven-minute live worker run |
+| LocalMountains (opt-in) | 3 | Repeated terrain at two sizes and a three-minute live worker run |
+| **Default plus all local module suites** | **581** | Count excluding Watcom and the readiness probe. The Mountains integration exercised the default suite, LocalBitmapFamily, LocalPenrose and LocalMountains (450 cases). |
 
 Hard Rain adds five public unit cases for pen/brush selection, width handling,
 ellipse clipping/empty/reversed bounds and signed-coordinate extremes. Three
@@ -332,6 +342,48 @@ owned initial RGB copies, mutation/revision behavior and invalid-size rejection.
 See the [Fade Away execution notes](research/fade-away-execution.md) for the
 fixed effect, future desktop-image boundary and standalone WPF acceptance.
 
+
+## Optional Mountains tests
+
+The [gateway cases](../tests/AfterDarker.Tests/Conformance/MountainsGatewayTests.cs)
+run by default with generated guests. To exercise the [original module](research/mountains.md)
+through the production registry, run the following from this checkout.
+
+```powershell
+$env:AFTER_DARKER_MOUNTAINS = (Resolve-Path 'ad/windows98-2026-09-20/AFTERDRK/AD20/MOUNTAIN.AD').Path
+dotnet test --project tests/AfterDarker.Tests/AfterDarker.Tests.csproj -c Release -p:TestLocalMountains=true --filter 'TestCategory=LocalMountains' --report-trx
+```
+
+The [three tests](../tests/AfterDarker.Tests/LocalMountains/MountainsTests.cs)
+include two 3,600-draw sessions and three minutes of live playback. Set
+`AFTER_DARKER_MOUNTAINS_CAPTURE` to a private directory to save PNGs of the
+status line and settled landscapes from the deterministic sessions.
+
+## Fixed global heap and optional Penrose tests
+
+The public conformance suite exercises selector and byte exhaustion, guest
+access to page padding, selector reuse, Pascal results and host ownership.
+Run the [original-module test](../tests/AfterDarker.Tests/LocalPenrose/PenroseHeapTests.cs)
+with the privately supplied AD20 file.
+
+```powershell
+$env:AFTER_DARKER_PENROSE = (Resolve-Path 'ad/windows98-2026-09-20/AFTERDRK/AD20/PENROSE.AD').Path
+dotnet test --project tests/AfterDarker.Tests/AfterDarker.Tests.csproj -c Release -p:TestLocalPenrose=true --filter 'TestCategory=LocalPenrose'
+dotnet test --project tests/AfterDarker.Tests/AfterDarker.Tests.csproj -c Release -p:TestLocalPenroseSoak=true --filter 'TestCategory=PenroseSoak' --report-trx
+```
+
+The production profile uses RGB24, BLANK=11, a host drawing region
+and validated x87 retention. Four heap
+cases use controls 5/0/0/0. The eight image cases cover tile values 0–4
+for 100 draws each at 320×240 and Random (5) for 1,200 draws at each of
+320×240, 640×480 and 800×600. Set
+`AFTER_DARKER_PENROSE_CAPTURE` to a private output folder for PNGs of
+the first changed draw and every 25th draw. The cancellation case uses a
+deterministic guest clock with the paced worker. It requests stop at the
+750th DRAWFRAME allocation and verifies that draw 125 finishes before cleanup.
+The [longer tests](../tests/AfterDarker.Tests/LocalPenrose/PenroseSoakTests.cs)
+exercise the production registry and live player independently. TRX output
+records [instruction peaks and observed times](research/penrose-regions.md).
 
 ## Local heap and optional Lasers tests
 

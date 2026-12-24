@@ -17,8 +17,8 @@ public feeds and single-file `.scr` bundling are optional, not prerequisites.
 The implementation/deployment suggestions below are the earlier assessment;
 the new plan supersedes individual-entry and mandatory packaging recommendations.
 The lifecycle, resource-ownership and proof boundaries remain applicable.
-The owner has now fixed original AD playback to the primary monitor only;
-secondary displays use Ocuvera's existing blanking mode.
+The December 24 display request supersedes September's primary-only policy.
+All displays present the primary scene's shared WPF bitmap.
 
 Assessment date: 2026-09-20. Source snapshots: After Darker `ddd273c` (Shapes
 merged) and Ocuvera Toasters `db2e78e` (`stained glass`). Both working trees were
@@ -187,7 +187,7 @@ profile choices and limitations remain: for example, Fade Away runs Radar on
 white initial pixels and eventually stays black. Desktop capture and other
 styles are separate work; expose capability-specific controls only when proven.
 
-### 5. Preserve presentation on the primary monitor
+### 5. Share the primary scene's bitmap across monitors
 
 Keep guest resolution separate from WPF viewport size. A fixed 640x480 guest
 is a useful first integration setting, scaled by the presenter with an explicit
@@ -202,15 +202,13 @@ loses those images. The existing worker publishes checkpoints and applies the
 documented short holds; the adapter should consume that stream. A latest-frame
 mailbox still cannot guarantee a stalled UI sees every transient image.
 
-The owner narrowed this scope on September 30: original AD modules run only on
-the primary monitor. Use Ocuvera's **PrimaryOnlyWithBlanking** mode, keeping one
-guest, one sequential worker and one mailbox consumer. Secondary displays stay
-black; Ocuvera's native scenes retain their own monitor policies.
-
-The earlier independent/mirrored-display proposal is withdrawn. No frame fan-out,
-per-monitor guest instances or cross-monitor seed policy is required. Acceptance
-still checks correct primary placement and secondary blanking on a multi-display
-machine. Resize/DPI changes affect presentation, not guest memory dimensions.
+The owner requested exact mirroring on December 24. Ocuvera's **MirroredBitmap**
+mode keeps one guest, one sequential worker and one mailbox consumer. Each WPF
+window holds its own image element on the same UI dispatcher. They all use the
+same mutable bitmap as their source. Resizing or changing DPI only affects
+presentation. Displays can have different margins and refresh timing.
+Ocuvera's existing **PerMonitorDuplicate** mode creates independent scenes
+with matching seeds and would violate the one-worker guarantee here.
 
 ## Delivery milestones and proof
 
@@ -235,7 +233,7 @@ module collection is completed.
 3. **Collection readiness:** discover all available supported originals; verify
    selection/settings, repeated rotation, missing/invalid files, initialization
    and playback failures, cancellation during startup/drawing, lightning
-   presentation, primary placement and secondary blanking. Soak-test CPU, memory and
+   presentation, primary placement and mirrored secondary images. Soak-test CPU, memory and
    handles over many rotations, then repeat in the final published artifact.
 
 Public tests should use generated/source-owned fixtures and fake playback
@@ -274,3 +272,40 @@ sequential guest ownership and awaitable shutdown remain the contract. Puzzle
 is another supported profile, with no adapter-specific rendering code needed.
 This does not prove package or single-file integration. See
 [the decision](research/native-gdi-spike-decision.md).
+
+## Fixed global heap (2026-12-23)
+
+The session owns its segment pool and rejects successful shutdown with live
+guest global allocations. `PlaybackResult.GlobalHeap` adds detached counters.
+Existing consumers can continue checking shutdown and lock state unchanged.
+No change to scene scheduling, frame delivery, discovery or deployment.
+At this step Penrose still used a private test profile.
+
+## Polygon drawing (2026-12-23)
+
+The [Penrose profile](research/penrose-regions.md) produces color
+tiles using the same copied RGB surface. Region geometry, object ownership
+and the optional host drawing area are internal to the guest session.
+Ocuvera's existing adapter and catalog pick up the supported identity on
+discovery. The production profile caps guest dimensions at 800×600 and sets
+eight million instructions per invocation. Both WPF hosts use 640×480.
+Existing limits on other profiles remain unchanged. Source callers can
+still specify an explicit instruction limit. The optional constructor
+argument on AfterDarkSession and MondrianSession now uses nullable int,
+so precompiled consumers calling these constructors should rebuild.
+AfterDarkPlayer and its mailbox and stop contract are unchanged.
+
+Stop during draw 125 completed after the guest returned, taking about
+1.2 seconds in the controlled check. The [packaged host test](ocuvera-integration.md)
+checks resource release, rotation, restart and overnight selection. Its
+offscreen mode omits physical monitor placement.
+
+## December 23 update for Mountains
+
+[Mountains](research/mountains.md) joins the same 640×480 RGB player through
+hash discovery. Input stays with Ocuvera. The guest sees no pressed buttons.
+Text and polygon rendering stay in Core. A completed landscape can persist
+with no new mailbox image while the guest continues accepting DRAWFRAME.
+The adapter already retains the last bitmap until the next change. The
+[published check](ocuvera-integration.md) covers rotation and shutdown using
+the existing scene and player contract.

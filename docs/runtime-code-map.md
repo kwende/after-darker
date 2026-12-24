@@ -19,7 +19,8 @@ larger boundaries and proof requirements, see [architecture](architecture.md).
 | Which import corresponds to this ordinal and signature? | [Win16Imports](../src/AfterDarker.Core/Win16/Win16Imports.cs) |
 | How do words become handles, signed coordinates, or pointers? | [Win16ApiDispatcher](../src/AfterDarker.Core/Win16/Win16ApiDispatcher.cs) and [Win16ArgumentReader](../src/AfterDarker.Core/Win16/Win16ArgumentReader.cs) |
 | What does the Windows method actually do? | [Win16Api](../src/AfterDarker.Core/Win16/Win16Api.cs) and [its implementation guide](win16-implementations.md) |
-| How do allocation, handles, locks, freeing and reuse work? | [Win16LocalHeap](../src/AfterDarker.Core/Win16/Win16LocalHeap.cs) and the [heap walkthrough](win16-local-heap.md) |
+| How do local allocation, handles, locks, freeing and reuse work? | [Win16LocalHeap](../src/AfterDarker.Core/Win16/Win16LocalHeap.cs) and the [heap walkthrough](win16-local-heap.md) |
+| How do global handles get storage? | [GuestGlobalBlocks](../src/AfterDarker.Core/Win16/GuestGlobalBlocks.Heap.cs) owns Win16 lifetime and reports `GlobalHeapSnapshot`. [IGuestSegmentPool](../src/AfterDarker.Core/Win16/GuestMemory16.cs) separates it from [selector reuse, GDT updates and page mapping](../src/AfterDarker.Runtime/SegmentedGuest.DataSegments.cs). |
 | Can I watch x86 write to an allocated block? | [Tutorial10LocalHeap](../src/AfterDarker.Tutorials/Lessons/Tutorial10LocalHeap.cs), F5 profile **Tutorial 10 - local heap and guest writes** |
 | Which heap does a local handle belong to? | [Win16CallContext](../src/AfterDarker.Core/Win16/Win16CallContext.cs) carries caller DS from the gateway; `Win16LocalHeap.RequireOwner` verifies it |
 | Where can I inspect live allocations? | [LocalHeapSnapshot](../src/AfterDarker.Core/Win16/LocalHeapSnapshot.cs), exposed by session and playback results |
@@ -44,10 +45,13 @@ larger boundaries and proof requirements, see [architecture](architecture.md).
 | Where are brushes allocated, selected and deleted? | [Win16Drawing](../src/AfterDarker.Core/Win16/Win16Drawing.cs) owns the bounded brush pool; [PlaybackResult](../src/AfterDarker.Runtime/PlaybackResult.cs) exposes live/peak brush counts |
 | Who writes the shared SDK record layout for newer modules? | [StandardModuleRecords](../src/AfterDarker.Runtime/Modules/StandardModuleRecords.cs); profiles supply the meanings of its four control words |
 | Who runs and resumes machine code? | [SegmentedGuest.RunUntil](../src/AfterDarker.Runtime/SegmentedGuest.cs) |
+| Where is the instruction budget chosen? | [ModuleProfile.InstructionLimit](../src/AfterDarker.Runtime/Modules/ModuleProfile.cs) supplies the default. [PenroseProfile](../src/AfterDarker.Runtime/Modules/PenroseProfile.cs) raises it for geometry generation. [AfterDarkSession](../src/AfterDarker.Runtime/AfterDarkSession.cs) passes the chosen value to the CPU. |
 | What do the register snapshots mean? | [SegmentedGuest diagnostics](../src/AfterDarker.Runtime/SegmentedGuest.Diagnostics.cs) |
 | How do we make the initial call into the DLL? | [GuestCallerBuilder](../src/AfterDarker.Runtime/Calls/GuestCallerBuilder.cs) |
 | How does a DOS interrupt differ from an imported call? | [DosInterruptDispatcher](../src/AfterDarker.Runtime/Calls/DosInterruptDispatcher.cs) and [DOS source reference](research/dos-source-reference.md) |
 | Who chooses host-record and stack addresses? | [SessionMemoryLayout](../src/AfterDarker.Runtime/SessionMemoryLayout.cs) |
+| How does Starry Night run from an EXE? | [StarryNightProfile](../src/AfterDarker.Runtime/Modules/StarryNightProfile.cs) provides the embedded dispatcher contract. [AfterDarkSession](../src/AfterDarker.Runtime/AfterDarkSession.cs) supplies SS and DGROUP together. |
+| Where are the x87 sites, resident tables and region differences explained? | [Five original modules](research/five-originals.md) links the measured paths to their loader and service behavior. |
 | Who sequences startup, frames, and shutdown? | [AfterDarkSession](../src/AfterDarker.Runtime/AfterDarkSession.cs) and [its diagnostic types](../src/AfterDarker.Runtime/AfterDarkSession.Diagnostics.cs) |
 | Which module versions can run? | [SupportedModules](../src/AfterDarker.Runtime/SupportedModules.cs) |
 | What differs between supported modules? | [ModuleProfile](../src/AfterDarker.Runtime/Modules/ModuleProfile.cs), [MondrianProfile](../src/AfterDarker.Runtime/Modules/MondrianProfile.cs), [SpiralGyraProfile](../src/AfterDarker.Runtime/Modules/SpiralGyraProfile.cs), [RainstormProfile](../src/AfterDarker.Runtime/Modules/RainstormProfile.cs), [FadeAwayProfile](../src/AfterDarker.Runtime/Modules/FadeAwayProfile.cs) |
@@ -159,7 +163,9 @@ For the bitmap/resource family, start with these purpose-named files:
 | Where does a guest LoadBitmap call create an HBITMAP? | `Core/Win16/Win16Api.Resources.cs`, `Win16Drawing.Bitmaps.cs` |
 | Where do selected regions constrain pixels? | `Win16Drawing.Regions.cs`, `Win16DeviceContext.Draw`, `PixelSurface.Clipping.cs` |
 | Why do text colors matter to sprites? | `Win16Drawing.Colors.cs`, `Win16Drawing.Blits.cs` |
-| Where is GeoBounce's polygon filled? | `Win16Api.Polygons.cs`, `Rendering/PixelSurface.Polygon.cs` |
+| Where is GeoBounce's polygon filled? | `Win16Api.Polygons.cs`, [shared scanlines](../src/AfterDarker.Core/Rendering/PolygonScanlines.cs), `Rendering/PixelSurface.Polygon.cs` |
+| How does Penrose construct and combine polygons? | [Region bands](../src/AfterDarker.Core/Rendering/RegionBands.cs), [immutable coverage](../src/AfterDarker.Core/Rendering/RasterClipRegion.cs), [handles and host drawing area](../src/AfterDarker.Core/Win16/Win16Drawing.Regions.cs), [frames](../src/AfterDarker.Core/Rendering/PixelSurface.Regions.cs) and [evidence](research/penrose-regions.md) |
+| How does Mountains draw its status line and terrain? | [Profile](../src/AfterDarker.Runtime/Modules/MountainsProfile.cs), [counted text](../src/AfterDarker.Core/Win16/Win16Api.Colors.cs), [status font](../src/AfterDarker.Core/Rendering/StatusFont.cs), [raster](../src/AfterDarker.Core/Rendering/PixelSurface.Text.cs), [per-DC fill mode](../src/AfterDarker.Core/Win16/Win16Drawing.Polygons.cs) and [evidence](research/mountains.md) |
 
 The [resource walkthrough](ne-bitmap-resources.md) connects these responsibilities;
 Tutorial 11 uses the same catalog and decoder without CPU execution. Module

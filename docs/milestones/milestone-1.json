@@ -2,17 +2,16 @@
   "schema_version": 1,
   "milestone": "Milestone 1",
   "approved_date": "2026-09-27",
-  "audit_date": "2026-09-28",
+  "audit_date": "2026-12-23",
   "scope": "26 selected original screensavers, followed by integration into the Ocuvera Toasters collection. Additional screensavers are optional after this milestone.",
   "version_policy": "One identified and verified version per selection is sufficient; preserve alternatives without requiring every revision.",
   "completion_policy": "Supported original-code color playback with documented options and adaptations, bounded lifecycle/cleanup and tests, then packaged Ocuvera integration. Native recreations and WineVDM playback alone do not count.",
-  "audit_proof": "September 27 artifact/registry audit refreshed September 28 after Spheres production playback, six local tests and WPF smoke verification. Other runtime evidence remains dated separately; October 4 installed Ocuvera short playback/rotation/cleanup passed for all 14 supported selections; second-machine, physical multi-monitor and soak proof remain.",
-  "supported_registry_sha256": "61f214fba22a46d3a82fece6fd26b549d4f1ea171cf0603827ce2484d5389d17",
+  "audit_proof": "December 23 identity audit and original Mountains execution. The published Ocuvera single-file build passed offscreen playback, rotation, restart and shutdown for 25 originals including 20 selections. Windows idle activation of this build, historical fidelity, a second machine and physical multi-monitor verification remain open.",
+  "supported_registry_sha256": "DA66E573EEE4717754B9358BEE35322B8F9E63754BE6E2EBE476BDC1229543FE",
   "counts": {
-    "identity_investigation": 1,
-    "unimplemented": 11,
-    "supported": 14,
-    "ocuvera_locally_verified": 14
+    "unimplemented": 6,
+    "supported": 20,
+    "ocuvera_locally_verified": 20
   },
   "entries": [
     {
@@ -20,31 +19,41 @@
       "requested_name": "Starry Night",
       "name": "Starry Night",
       "aliases": [],
-      "runtime_status": "identity_investigation",
-      "ocuvera_status": "not_integrated",
-      "note": "No standalone module found; original-host playback was user-observed.",
-      "artifacts": [],
-      "host_evidence": [
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "Embedded MODULE at S3:F7F2. Shared SS and DGROUP, no desktop startup or WEP. Controls 30/50/1/0 exercise XOR bitmap drawing.",
+      "artifacts": [
         {
-          "path_relative_to_ad": "windows98-2026-09-20/AFTERDRK/ADW30.EXE",
+          "role": "primary",
           "sha256": "B3881912392A4A9324945AB7D82C17D306ED65D650FDED5638EB9FAF16DB2D18",
-          "observation": "Contains Starry Night text; not proof of an isolated executable module or code ownership."
-        },
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/AFTERDRK/ADW30.EXE"
+          ],
+          "resident_name": "ADW30",
+          "supported_profile": "Starry Night"
+        }
+      ],
+      "host_evidence": [
         {
           "path_relative_to_ad": "windows98-2026-09-20/AFTERDRK/ADTASK.DLL",
           "sha256": "2EADA22A253E2FDC10D294D742707A63D38F1610BFDFB79D587F140B39D59708",
           "observation": "Contains Starry Night text; not proof of an isolated executable module or code ownership."
         }
-      ]
+      ],
+      "production_evidence": {
+        "date": "2026-12-20",
+        "source": "docs/research/five-originals.md",
+        "draws": 600
+      }
     },
     {
       "id": "rose",
       "requested_name": "Rose",
       "name": "Rose",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "Controls 90/48/0/0. Named SINT and SZT resources, resident handles and original pixel drawing.",
       "artifacts": [
         {
           "role": "primary",
@@ -53,7 +62,7 @@
             "windows98-2026-09-20/AFTERDRK/AD30/ROSE.AD"
           ],
           "resident_name": "ROSE",
-          "supported_profile": null
+          "supported_profile": "Rose"
         }
       ],
       "prior_runtime_evidence": {
@@ -61,6 +70,11 @@
         "source": "docs/research/windows98-readiness-audit.json",
         "category": "os_fixup",
         "first_failure": "S2:0332: only non-additive internal/imported selector, offset16, and far16:16 relocations are implemented."
+      },
+      "production_evidence": {
+        "date": "2026-12-20",
+        "source": "docs/research/five-originals.md",
+        "draws": 600
       }
     },
     {
@@ -168,9 +182,9 @@
       "requested_name": "Down the Drain",
       "name": "Down the Drain",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "TOILET.AD is Flying Toilets, not this module.",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "Controls 100/100/1/1. Rectangular RGN_DIFF and FillRgn over a generated color pattern.",
       "artifacts": [
         {
           "role": "primary",
@@ -180,7 +194,7 @@
             "windows98-2026-09-20/AFTERDRK/AD20/DRAINO.AD"
           ],
           "resident_name": "DRAINO",
-          "supported_profile": null
+          "supported_profile": "Down the Drain"
         }
       ],
       "prior_runtime_evidence": {
@@ -188,6 +202,11 @@
         "source": "docs/research/windows98-readiness-audit.json",
         "category": "os_fixup",
         "first_failure": "S2:039A: only non-additive internal/imported selector, offset16, and far16:16 relocations are implemented."
+      },
+      "production_evidence": {
+        "date": "2026-12-20",
+        "source": "docs/research/five-originals.md",
+        "draws": 600
       }
     },
     {
@@ -484,9 +503,9 @@
       "requested_name": "Mountains",
       "name": "Mountains",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "AD20 Mountains, Earth, complexity 3 and zoom 50. Status text uses host lettering. No guest input. Up to 800x600 with 200,000 instructions per call.",
       "artifacts": [
         {
           "role": "primary",
@@ -496,7 +515,7 @@
             "windows98-2026-09-20/AFTERDRK/AD20/MOUNTAIN.AD"
           ],
           "resident_name": "MOUNTAIN",
-          "supported_profile": null
+          "supported_profile": "Mountains"
         }
       ],
       "prior_runtime_evidence": {
@@ -504,6 +523,18 @@
         "source": "docs/research/windows98-readiness-audit.json",
         "category": "os_fixup",
         "first_failure": "S2:02E5: only non-additive internal/imported selector, offset16, and far16:16 relocations are implemented."
+      },
+      "production_evidence": {
+        "date": "2026-12-23",
+        "source": "docs/research/mountains.md",
+        "draws": 3600,
+        "guest": "640x480",
+        "live_minutes": 3
+      },
+      "ocuvera_evidence": {
+        "date": "2026-12-23",
+        "source": "docs/ocuvera-integration.md",
+        "scope": "Published x64 SCR with offscreen WPF windows. Mountains to Whitney, restart, awaited stop and simulated overnight selection with Penrose."
       }
     },
     {
@@ -544,9 +575,9 @@
       "requested_name": "Penrose",
       "name": "Penrose",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "AD20 Random, 5/0/0/0. Original polygon tiles and host hDrawRgn. Eight million instructions per call, up to 800x600. Ocuvera uses 640x480.",
       "artifacts": [
         {
           "role": "primary",
@@ -556,7 +587,7 @@
             "windows98-2026-09-20/AFTERDRK/AD20/PENROSE.AD"
           ],
           "resident_name": "PENROSE",
-          "supported_profile": null
+          "supported_profile": "Penrose"
         }
       ],
       "prior_runtime_evidence": {
@@ -564,6 +595,18 @@
         "source": "docs/research/windows98-readiness-audit.json",
         "category": "os_fixup",
         "first_failure": "S2:0843: only non-additive internal/imported selector, offset16, and far16:16 relocations are implemented."
+      },
+      "production_evidence": {
+        "date": "2026-12-23",
+        "source": "docs/research/penrose-regions.md",
+        "draws": 12000,
+        "guest": "640x480",
+        "live_minutes": 7
+      },
+      "ocuvera_evidence": {
+        "date": "2026-12-23",
+        "source": "docs/ocuvera-integration.md",
+        "scope": "Published x64 SCR with offscreen WPF windows. Penrose to Whitney, restart, awaited stop and simulated overnight selection."
       }
     },
     {
@@ -765,9 +808,9 @@
       "requested_name": "Wrap Around",
       "name": "Wrap Around",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "WARP.AD is a different screensaver; its successful probe does not establish Wrap Around support.",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "Controls 0/350/50/0. Original HSV_PAL drawing on RGB24, with verified stored x87 sites.",
       "artifacts": [
         {
           "role": "primary",
@@ -777,7 +820,7 @@
             "windows98-2026-09-20/AFTERDRK/AD20/WRAP.AD"
           ],
           "resident_name": "WRAP",
-          "supported_profile": null
+          "supported_profile": "Wrap Around"
         }
       ],
       "prior_runtime_evidence": {
@@ -785,6 +828,11 @@
         "source": "docs/research/windows98-readiness-audit.json",
         "category": "os_fixup",
         "first_failure": "S2:04BF: only non-additive internal/imported selector, offset16, and far16:16 relocations are implemented."
+      },
+      "production_evidence": {
+        "date": "2026-12-20",
+        "source": "docs/research/five-originals.md",
+        "draws": 600
       }
     },
     {

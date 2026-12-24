@@ -216,7 +216,7 @@ loading; do not claim that packaging solves unimplemented modules. Add the
 dependency resolver when a supported profile actually needs it. Never distribute
 the owner's original AD files in NuGet or embed them in the `.scr`.
 
-## Work package 4: present frames on the primary monitor
+## Work package 4: mirror one primary scene across monitors
 
 Start with a 640x480 guest, scaled with preserved aspect ratio into the Canvas.
 All currently supported profiles accept that resolution. A monitor resize/DPI
@@ -228,17 +228,11 @@ their guest draw calls. Do not replace it with a loop that only snapshots after
 DRAWFRAME. Current bounded mailbox/hold semantics remain; a stalled UI is not
 guaranteed to see every transient frame.
 
-The owner's September 30 decision is firm: **original AD playback only runs on
-the primary monitor**, not as a temporary first step. Use Ocuvera's existing
-**PrimaryOnlyWithBlanking** mode: one guest, one worker and one mailbox consumer;
-secondary displays remain black. Ocuvera retains its other monitor modes for
-native scenes.
-
-No per-monitor guest creation, mirrored playback, frame fan-out, shared-image
-broadcasting or cross-monitor seed coordination is required. Test a machine with
-multiple displays to verify correct primary placement and secondary blanking,
-not to exercise simultaneous AD playback. Preserve guest resolution independently
-of the primary display's physical size and DPI.
+The December 24 owner request replaces the September 30 blanking decision.
+Use **MirroredBitmap** to keep one guest, one worker and one mailbox consumer.
+Share the primary scene's bitmap with passive secondary windows. Verify the
+same source on all displays, aspect-preserving scaling, rotation and awaited
+shutdown. Native scenes retain their per-module monitor behavior.
 
 Do not turn all existing native scenes into async renderers. Only the lifetime
 needs awaiting; their current render callbacks can stay synchronous.
@@ -256,7 +250,7 @@ needs awaiting; their current render callbacks can stay synchronous.
 4. **Personal deployment acceptance:** Visual Studio LocalAppData publish,
    resource-bearing Nocturnes/Gravity, Rainstorm/Zot!
    intermediate images, all available supported profiles, primary placement and
-   secondary blanking,
+   secondary mirroring,
    repeated rotations and final published `.scr` soak (memory, handles, CPU,
    shutdown). Public tests remain independent of proprietary inputs.
 

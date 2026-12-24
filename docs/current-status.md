@@ -1,5 +1,348 @@
 # Current Status
 
+## December 24, 2026 - Original After Dark playback mirrors one bitmap
+
+The owner requested the same original on every monitor with one emulator.
+Ocuvera now creates one primary scene, worker and mailbox reader. Passive
+secondary windows display the same live WPF bitmap. Each display centers
+the 4:3 guest image. Native scenes retain their existing policies.
+
+All 21 Ocuvera tests passed, including rendered pixel comparisons and
+awaited mirror cleanup. After backup, the System32 saver was updated and
+its hash verified. The staged and installed [offscreen runs](ocuvera-integration.md#december-24-shared-display-acceptance)
+both verified all 25 originals with one secondary view before and after
+restart. Physical window placement and panel refresh timing remain unverified.
+
+## December 23, 2026 - Mountains joins the published rotation
+
+**Original execution.** [AD20 Mountains](research/mountains.md) now runs
+the Earth view with complexity 3, zoom 50 and a 200,000-instruction limit
+per call. The guest supplies the terrain, status message, colors and timing.
+The host draws fixed lettering, reports no input and uses each DC's polygon
+fill mode with the shared scanlines. Historical visual fidelity is unmeasured.
+
+**Evidence.** At both 640×480 and 800×600 the original drew six different
+settled landscapes over 3,600 calls. Two three-minute live runs each
+produced 13. The standalone WPF player passed bitmap readback, restart
+and shutdown. Release built cleanly. All 414 public tests, three Mountains,
+13 Penrose, 20 bitmap family and 15 Ocuvera tests passed. The
+[audit](milestones/milestone-1.md) checked 49 paths. The published saver
+passed [offscreen rotation and restart](ocuvera-integration.md) for 25
+originals, including **20 of 26** selections. Six remain.
+
+**Installation verified December 24.** The combined update installed
+to System32 at 22:19 Central on December 23 after the old saver exited.
+The installed hash matches the published file. A subsequent normal session
+discovered all 25 originals. Both the install-time check and the December 24
+recheck passed native execution, offscreen Penrose and Mountains playback,
+restart, shutdown and simulated overnight selection. No settings changed.
+The actual midnight transition and physical monitor placement remain open.
+The next shared
+compatibility question is [AD_RSRC startup and ownership](research/after-penrose.md)
+for Aquatic Realm, Clocks, Globe and Marbles.
+
+## December 23, 2026 - Candidate probes after Penrose
+
+[Mountains and the first Aquatic Realm calls](research/after-penrose.md)
+records the isolated trials. Mountains drew in color and closed at 640×480
+with a no-key reply, omitted progress text and the existing winding fill
+algorithm. Aquatic Realm, Globe, Clocks and Marbles called and returned
+from original AD_RSRC exports #73 and #74. Helper startup succeeded in a
+separate diagnostic experiment. Aquatic Realm reached #34 after a large
+allocate/free check. Combined initialization, helper ownership and aquarium
+rendering remain open. No new supported identity or installation change.
+
+## December 23, 2026 - Penrose joined the Ocuvera rotation in the published build
+
+**Production.** The exact AD20 Penrose artifact uses Random, a host drawing
+region and the original guest's tile generation. A per-profile instruction
+limit replaces budgets embedded in the registry. Penrose gets eight million
+visits per invocation, with unchanged budgets for all earlier originals.
+The guest still checks instruction addresses, service exits and native time.
+The hook now avoids taking a full register snapshot on ordinary instructions.
+See [the investigation and production measurements](research/penrose-regions.md).
+
+**Execution.** Two deterministic passes each completed 12,000 draws at
+640×480 and 6,000 at 800×600. Their peaks were 2,774,263 and 4,158,900
+visits, respectively. The 640×480 live worker ran seven minutes, reached
+8,620 observed changes and freed 17,172 of 17,172 allocations. Stop took
+85 ms in that run and about 1.2 seconds when requested inside draw 125.
+Startup and later geometry can visibly pause. No historical timing or
+pixel equivalence is claimed.
+
+**Verification.** Release build clean. 405 public tests, 13 LocalPenrose,
+three PenroseSoak, eight LocalFive, 20 LocalBitmapFamily and 15 Ocuvera
+tests passed. The [milestone audit](milestones/milestone-1.md) checked 49
+artifact paths. The x64 single-file build passed native execution, offscreen
+playback, rotation, restart and shutdown for 24 originals including 19 of
+26 selections. A two-original test exercised Penrose overnight with a
+manager-local clock. See [the separate host proof](ocuvera-integration.md).
+
+**Deployment boundary.** The selected System32 saver was still running.
+The original file was backed up and the verified replacement queued for
+normal exit. The subsequent Mountains build superseded this queue entry.
+Unattended activation
+of the new build, a second machine and physical monitor placement remain open.
+
+## December 23, 2026 - Original Penrose draws color tiles
+
+**Implemented.** GDI #63 CreatePolygonRgn now creates detached, unclipped
+ALTERNATE and WINDING geometry. The observed path added GetRgnBox, LPtoDP,
+OffsetRgn, RectInRegionOld, FrameRgn and Polyline. CombineRgn now intersects
+or subtracts polygon bands, including aliased inputs. The software renderer
+paints elliptic fills and inside frames through the current clip.
+See [mechanism, limits and measurements](research/penrose-regions.md).
+
+**Host contract.** The SDK and S2:1BA4 identify AD_MODULE+0 as hDrawRgn.
+The initial 250-draw run with zero in this field never changed a pixel.
+The opt-in profile now supplies a host-owned screen rectangle. At 320×240
+the original code created its first offscreen polygon on draw 11 and
+changed 5,352 pixels on draw 17. All five named tile styles independently
+showed color and shut down successfully after 100 draws.
+
+**Execution boundary.** Under the initial two-million-instruction ceiling
+Random finished 1,200 draws at 320×240 with 498 image changes, 1,453 polygon
+creations and 2,477 allocations balanced by 2,477 frees. Controlled stops
+at 640×480 and 800×600 closed cleanly after 120 and 150 draws. Longer runs
+stopped at draws 125 and 155 respectively. In an isolated four-million
+experiment both larger sizes finished 1,200 draws and released all blocks.
+At 800×600 draw 520 used 3,843,731 visits with no GDI calls. The guest's
+two DS:0884 handle-search loops contributed 35.7%. The shared limits are
+unchanged. Next measure live pacing and cancellation at a bounded guest size.
+
+**Proof.** 404 public cases, 12 private Penrose cases, 8 LocalFive cases
+and 20 LocalBitmapFamily cases passed. Both Release builds succeeded.
+The [opt-in test instructions](testing.md#fixed-global-heap-and-optional-penrose-tests)
+include local image capture. Private evidence is in `artifacts/penrose-gdi/`
+including `color.log`, `long640.log`, `long800.log`, `profile.log`, `hot.txt`
+and `index.html`. Ellipses and wide strokes remain approximations. No
+Windows 98 visual comparison, production registration or installation.
+
+## December 23, 2026 - Shared fixed global heap and Penrose session proof
+
+**Implemented.** Each guest installs one GDT with space for 2,048 reusable
+data selectors beyond the static segments. Each slot owns a stable 64 KiB
+address range. Allocation maps only the required pages, sets a byte limit
+and refreshes any cached data registers on reuse. Free clears the descriptor
+and unmaps the pages. The 16 MiB mapped-page budget and selector limit are
+independent host choices. KERNEL handles fixed blocks of 1–65,536 bytes.
+Their handles equal their selectors. Ordinary fixed locks do not add a hold.
+Explicit wires are counted separately. Host records retain their existing
+lock checks. Movable blocks, compaction and GlobalReAlloc remain open.
+
+**Boundary experiment.** With a 60-byte descriptor, Unicorn 2.1.3 allowed
+a guest byte read at offset 003Ch in the mapped page. The host already
+rejected that offset. Guest read/write hooks now check the requested extent.
+The same read stopped at 0108:003C on allocation and after reuse. Between
+free and reuse it faulted on unmapped memory. Public guest-code tests also
+cover word accesses straddling the limit and reuse at a smaller size.
+
+**Original-code evidence.** The opt-in [Penrose tests](../tests/AfterDarker.Tests/LocalPenrose/PenroseHeapTests.cs)
+use AD20 SHA-256 `42C32067DA430B3D4C68B99F196267173AE9E7571A4D8400CF06A2673799093A`
+in AfterDarkSession with retained x87 sites, RGB display metrics, controls
+5/0/0/0 and BLANK=11. This hash uses DS:1278 for the startup instance,
+01E4 for PREINITIALIZE compatibility, 1272 for the HDC and 1274/127A for
+the system/module pointers. The shared heap reproduced the probe counts below.
+
+| Guest size | Draws | Allocations | Peak live blocks | Live before shutdown | Frees after CLOSE/WEP |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 320×240 | 1 | 1 | 1 | 1 | 1 |
+| 320×240 | 10 | 522 | 107 | 63 | 522 |
+| 640×480 | 10 | 651 | 183 | 113 | 651 |
+| 800×600 | 10 | 719 | 222 | 143 | 719 |
+
+All four shutdowns left zero live blocks and locks. A separate 320×240
+run stopped on draw 11 at GDI #63 CreatePolygonRgn. Next exercise the
+observed five-point ALTERNATE region. Penrose remains diagnostic only.
+This verifies the allocation path without a Windows 98 comparison or a
+claim of visible playback. The production catalog and installation are unchanged.
+
+**Verification.** All 381 public tests passed. The combined local run passed
+394 tests including five Penrose cases and the five-original playback suite.
+See [testing](testing.md) for the opt-in command. Release builds of After
+Darker and Ocuvera Toasters passed. Local diagnostics are under
+`artifacts/global-heap-production/`.
+
+## December 23, 2026 - How much of the global heap should be shared?
+
+**Artifact evidence.** A fresh NE import scan of 65 distinct local `.AD`
+hashes left 43 outside the production registry. The 23 registered originals
+include 22 of these files and the embedded Starry Night. Of the 43, 38 import
+both GlobalAlloc and GlobalFree, 27 GlobalReAlloc, 23 GlobalHandle and 20
+GlobalSize. Only Penrose imports GlobalWire and GlobalUnWire directly. Imports
+can include dormant library code. These counts exclude helper DLLs.
+
+Six of eight outstanding milestone primaries import GlobalAlloc. Four share
+an allocation sequence setting GMEM_MOVEABLE and an unlock/resize/relock
+sequence. The S1 GlobalReAlloc CALL offsets are 0346 (Aquatic Realm), 0334
+(Clocks), 06A4 (Globe) and 0350 (Marbles). Flying Toasters Pro at S1:08DB
+and eleven other files push 2042h before GlobalAlloc. These are static
+observations, without evidence of live counts or reachability. Mountains and
+Vertigo lack direct GlobalAlloc imports. Separately, BORIS.AD has 31 NE
+segments, over the loader's current 16-segment limit before heap allocation.
+
+**Controlled probes.** With the Penrose inputs below and a 1,200-slot
+diagnostic pool, changing only guest dimensions gave the following results.
+All three runs reached CreatePolygonRgn on draw 11 with unchanged pixels.
+
+| Guest size | Allocations through draw 10 | Peak live 60-byte blocks | Live after draw 10 |
+| --- | ---: | ---: | ---: |
+| 320×240 | 522 | 107 | 63 |
+| 640×480 | 651 | 183 | 113 |
+| 800×600 | 719 | 222 | 143 |
+
+A separate synthetic test changed the installed descriptor for 0050h from
+one base to another. ES still read 1111h until a reload of that same selector
+read 2222h. A private variant kept each descriptor's base and 60-byte limit
+stable, mapping a page at allocation and unmapping it on free while the CPU
+was stopped. At 320×240 and 640×480, recorded allocation events and phase
+summaries matched the pre-mapped version through draw 10. CLOSE/WEP left
+zero tracked allocations and locks. The probe retained registry entries for
+reuse. Stale handles, variable limits and resizing remain untested. Neither
+version implements production guest allocation. All 369 standard tests passed.
+
+**Design recommendation.** Separate selector slots and their backing pages
+from Win16 handle identity and lifetime. Reserve bounded, disjoint address
+ranges at setup. Count live bytes and slots separately. Keep fixed handle
+equality specific to the applicable allocation class. Test a movable resize
+against a second module before generalizing the Penrose path. Private evidence
+is in `artifacts/global-heap-review/` (modules.json, p-*.json, on-demand-*.json
+and segment-test.log).
+
+## December 23, 2026 - Penrose fixed blocks and first polygon request
+
+Same AD20 hash as the December 21 experiment. The original code returns from
+GlobalAlloc at S2:0056 and stores AX in a table at DS:0884. The release routine
+at S2:00A4 searches that table using the selector word of the supplied far
+pointer. **The fixed handle must match the pointer's selector.** In a private
+probe, returning 0450h for 0050:0000 reached an error path (lstrcpy) on draw 2.
+Returning 0050h allowed release. The first call requested 60 bytes with 0060h
+(fixed, GMEM_NODISCARD | GMEM_ZEROINIT). GetVersion AX=0A03h led to GlobalLock,
+while AX=0003h led to GlobalWire. The 0A03h run used GlobalUnWire and GlobalFree
+on release. Do not assume lock/unlock symmetry.
+
+The private probe used 320×240, controls 5/0/0/0, tick step 2500, retained x87
+sites and accepted BLANK=11 on RGB24. It pre-mapped bounded zeroed slots with
+one selector per block, recycled freed slots and modeled GlobalUnWire as a
+release of the probe's lock. The stock 32-slot limit leaves 23 free here,
+exhausted on draw 5. With 106 slots the probe stopped on draw 10. With 107
+it completed ten draws (522 allocations, all 60 bytes, 459 frees, 63 live).
+Stopping there gave 522 frees and zero outstanding locks after CLOSE/WEP.
+Continuing instead reached GDI #63 CreatePolygonRgn on draw 11 with five
+POINTs and ALTERNATE fill. No pixels had changed. This peak is specific to
+the measured run. The private reports are in `artifacts/penrose-alloc/`
+(`cap106`, `through10`, `through11`). All 369 standard tests passed afterward.
+
+Next implement bounded selector allocation and reuse for fixed blocks, including
+failure and early close. Keep the pool clear of the GDT and host selectors.
+The diagnostic stand-ins establish neither general Win16 wire semantics nor
+production playback.
+
+## December 21, 2026 - Isolated Penrose x87 execution
+
+The first rejected relocation in PENROSE.AD (SHA-256
+`42C32067DA430B3D4C68B99F196267173AE9E7571A4D8400CF06A2673799093A`)
+was a type 5 OS fixup at S2:0843, `9B DC 06 16 05` (FWAIT and FADD of 0.5).
+With `retainX87` enabled for this experiment, the loader accepted all 66 sites.
+After FNINIT, the original S2:0831 sequence and its S3:0200 conversion helper
+returned 132, 21, 0 and -20 in DX:AX for injected words (2,3), (0,1), (0,0)
+and (0,-1) at [BP+8] and [BP+6]. This matches truncating
+`(a * 1.61803 + b) * 21.16026 + 0.5`. The private trace is under
+`artifacts/x87-lesson/`. This proves isolated arithmetic and conversion only.
+The [fuller diagnostic run](research/original-candidate-review.md) reached GlobalAlloc.
+
+The [Windows 3.1 SDK, §13.1.2, pp. 308–309](https://bitsavers.trailing-edge.com/pdf/microsoft/windows_3.1/Microsoft_Windows_3.1_SDK_1992/PC28915-0492_Programmers_Reference_Volume_1_199204.pdf#page=327)
+specifies a WIN87EM exception poll even with a coprocessor for type 6 sites.
+Our host retains `90 9B` at S3:0215. Compare that pair and S2:0843 in loaded
+Windows 98 memory before assuming identical exception behavior.
+
+## December 20, 2026 - Five more originals installed in Ocuvera
+
+The production registry now has **23 originals**. [Milestone 1](milestones/milestone-1.md)
+has **18 of 26** supported and locally verified in Ocuvera. Wrap Around, Rose,
+Down the Drain and Starry Night advance the milestone. Warp is a separate extra.
+The [execution record](research/five-originals.md) gives hashes, controls,
+observations, adaptations, and reproduction steps. The metadata audit now
+reads the artifact registry and checks local verification counts and the registry digest.
+
+The shared loader validates and retains known x87 sites on these exact paths.
+Starry Night calls the original ADW30.EXE dispatcher directly, with SS sharing
+DGROUP and no desktop startup or WEP. Rose reads its named tables. Down the
+Drain subtracts rectangles over a generated grid. Warp receives MODULESELECTED
+before PREINITIALIZE. Unknown embedded application imports trap on use.
+
+All 369 public tests plus eight private cases passed. All 35 sampled frames
+matched the diagnostic runs. Five standalone WPF readback, restart and close
+checks passed. A 12,000-draw Down the Drain run still changed at every
+500-draw sample. With 30 buildings, Starry Night reached its XOR path on
+draw 60 and cleaned up on immediate stop. With 40 buildings and the same
+clock, 600 draws never took that branch.
+
+The selected System32 single-file Ocuvera release passed the native probe and
+[23-original installed acceptance](ocuvera-integration.md#december-20-system32-acceptance).
+The private reports are under ignored `artifacts/five-originals/`. The original
+programs stayed in the user's collection. No VM was used. Historical comparison,
+a Windows idle-trigger observation and a full rotation soak remain separate.
+For the next shared-service experiment, trace Penrose's first GlobalAlloc
+and its subsequent handle and lock use before implementing an allocator.
+
+## December 19: four milestone candidates drew in isolated experiments
+
+The [candidate review](research/original-candidate-review.md) rechecked 65
+distinct standalone modules. At that point production was at **18 originals, 14 of 26
+milestone selections**. All 18 completed the short baseline. The configured
+Ocuvera folder yielded those same 18 identities through runtime discovery.
+
+Wrap Around, Rose, Down the Drain and Starry Night each completed 600 diagnostic
+draws at 640×480 with cleanup. Starry Night ran through the original
+`ADW30.EXE` export `MODULE` at S3:F7F2 with a shared stack/data selector,
+without launching the application. A second building count exposed a delayed
+XOR bitmap copy. Warp also passed and remains outside the milestone.
+
+Start with Wrap Around to test the narrow x87 loader policy, then reuse it for
+Rose and Down the Drain. The experiments live under ignored artifacts. No
+profile, production loader behavior, milestone count or installed saver changed.
+
+## November 14: original Lasers played inside Ocuvera's System32 single-file saver
+
+Ocuvera's existing x64 single-file publish profile bundled the native engine.
+In a fresh extraction cache the Unicorn DLL matched our pinned binary by SHA-256.
+Only `ocuvera.scr` was installed in System32. The installed process passed the
+native hook/stop/resume check (AX=12), presented eight Lasers frames, rotated
+to a native scene, restarted Lasers and completed CLOSE/WEP. System32 was the
+working directory during playback. Windows' selected saver now points at this
+copy. Those were explicit diagnostic launches; automatic selection frequency
+is measured separately by Ocuvera's fullscreen journal.
+
+## November 1: Windows screensaver selection corrected and preview verified
+
+The legacy installer/settings dialog converted Ocuvera's installation directory
+to a short alias that resolved to the settings directory on this machine. A
+Windows preview still launched the old System32 executable despite the earlier
+registry-only change. A complete installation at `%LOCALAPPDATA%\ADToast\adtoast.scr`
+avoids generated short names and the old basename. Windows preview launched that
+exact executable and logged discovery of all 18 supported originals; its native
+diagnostic passed. Timeout and secure-resume settings are unchanged. The Ocuvera
+publish profile now targets this location. An unattended idle launch remains
+unverified; see [the observed mechanism and evidence](localappdata-publishing.md).
+
+## October 11: AD_RSRC original-helper investigation
+
+Static inspection of the recovered Graphics Module Library found 149 exports and
+49 distinct imports. Sampled paths cover custom RESINFO resource metadata, nested
+global buffers, DIB rendering, palette/DC helpers, field accessors and timing.
+Startup itself attempts and frees a 35,000-byte global block, initializes palette
+state and calls a tick-based calibration routine. It also requests interrupts
+outside our current DOS clock subset. The helper has 93 floating-point OS fixups.
+
+Prefer a bounded same-guest loading experiment over translating the helper's
+ordinal API to C#: guest pointers and calling conventions can stay within Unicorn.
+The load-plan resolver already accepts guest export addresses, but session layout,
+module lifetimes, per-module heaps/resources, global allocation and reached host
+services need work. See [the findings and proposed proof](research/ad-rsrc-investigation.md).
+This was static analysis only; no helper startup or export executed, no production
+code changed, and no module was promoted to supported.
+
 ## October 5: Marbles effort assessment
 
 A fresh single-file probe confirms the selected original still stops in loading,
@@ -62,7 +405,7 @@ copy, and external AD files/settings. No installer or clean-machine deployment
 proof is required. The consumer profile is now implemented as recorded above;
 the scene/lifetime integration is still pending.
 
-**Primary-monitor-only scope (September 30).** The owner confirmed that original
+**Primary-monitor-only scope (September 30, superseded December 24).** The owner confirmed that original
 AD screensavers will only run on the main monitor. The integration plan now
 uses Ocuvera's PrimaryOnlyWithBlanking mode as the permanent playback boundary:
 one guest, one worker and one mailbox consumer, with secondary displays black.

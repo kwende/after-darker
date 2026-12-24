@@ -10,13 +10,15 @@ Publish Ocuvera with its **LocalAppData** profile as described in
 [the deployment guide](localappdata-publishing.md). Open its settings (launch
 `screensaver.exe /c`), select **After Dark (original modules)**, choose the folder
 containing your original `.AD` files, and optionally click **Check supported originals**.
+Include `ADW30.EXE` in that tree for Starry Night. Discovery checks that filename
+and the exact SHA-256. Only the embedded guest dispatcher runs.
 Leave the entry enabled and save. The next screensaver startup scans that folder
 recursively. Native recreations retain their separate entries and settings.
 
 To try the After Dark entry immediately instead of waiting for the outer random bag:
 
 ```powershell
-& "$env:LOCALAPPDATA\OcuveraToasters\screensaver.exe" /s /debug /module:after-dark
+& "$env:LOCALAPPDATA\ADToast\screensaver.exe" /s /debug /module:after-dark
 ```
 
 Escape exits debug playback; normal playback also exits on mouse/key input.
@@ -38,6 +40,7 @@ Ocuvera's persisted outer random bag
   -> process-local shuffled bag of distinct supported original hashes
   -> AfterDarkPlayer -> existing AfterDarkPlayback worker -> Win16 guest
   -> copied RGB24 frames -> one mailbox consumer -> WPF WriteableBitmap
+     -> one Image per display, each referencing that bitmap
 ```
 
 The runtime's `SupportedModules.Artifacts` owns stable original IDs, names and
@@ -63,8 +66,10 @@ introduced. No proprietary files are copied into builds or publish output.
 
 Ocuvera's `IScreensaverScene.StopAsync` defaults to immediate completion for
 native scenes. The After Dark scene cancels pacing and awaits its worker. The
-existing worker finishes the active bounded guest call, executes CLOSE/WEP from
-a valid guest stack, and disposes Unicorn. Faulted guest execution skips unsafe
+existing worker finishes the active bounded guest call, executes CLOSE and any
+required DLL WEP from a valid guest stack, and disposes Unicorn.
+`PlaybackResult.HasShutdownEvidence` checks that sequence. The EXE report has
+a null Wep field because the embedded module ends at CLOSE. Faulted guest execution skips unsafe
 guest cleanup but still releases the native engine.
 
 The scene host first unsubscribes rendering, awaits stop, then detaches/disposes
@@ -78,15 +83,134 @@ for a guest, and guest execution never occurs in a render callback.
 
 - One 640×480 color guest, aspect-preserving nearest-neighbor scaling with black
   unused space. Resize changes the image presentation, not guest memory dimensions.
-- Primary monitor only via `PrimaryOnlyWithBlanking`. Normal playback blanks
-  secondary monitors; Ocuvera's debug mode deliberately omits secondary windows.
+- As of December 24, `MirroredBitmap` gives every display a view of a
+  single live bitmap, including in debug mode. The primary scene owns all
+  frame writes. A secondary window has normal input handling and no scene,
+  rendering callback or guest. It releases its image after the primary
+  completes shutdown. This applies to original modules throughout the day
+  and during the overnight schedule. Native scenes keep their own modes.
 - Existing fixed profile controls, silent audio policy, and generated white/pattern
-  backgrounds remain. No new Win16 APIs were needed.
+  backgrounds remain. The shared runtime owns Win16 services.
 - Rainstorm/Zot! intermediate image checkpoints flow through the original worker
   and mailbox. The bounded latest-frame mailbox can drop images if the UI stalls;
   it does not promise every transient frame is presented.
 
-## Evidence and reproduction
+## December 24 shared display acceptance
+
+The monitor policy changed at the owner's request. WPF gives a visual
+element one parent, so Ocuvera creates a separate `BitmapView` for each
+window. All views reference the same `WriteableBitmap` on the UI thread.
+The primary still calls `TryCopyTo` and `WritePixels` once per presented
+frame. A second mailbox reader could consume a pending frame before the
+first one saw it. Sharing the destination image avoids this race entirely.
+
+The Ocuvera tests use a synthetic three-monitor layout with the primary
+listed second. Two equal windows rendered byte-identical images across
+two different writes. A portrait view centered the same content with black
+margins. Stop retained the mirrors until the single worker finished, then
+released their image references. Single-monitor and blanking policies also
+ran in the test suite.
+
+The x64 SingleFileScr SHA-256 is
+`28F726E933835B0229CA90A9FAC3AD214195614C1A4421D3A39019BA645A1CBC`.
+The offscreen diagnostic checks that the primary and every secondary view
+reference the same live bitmap. It requires one guest scene, removes all
+its views at rotation, checks a fresh bitmap on restart and repeats the
+shared-source check across simulated overnight transitions. The report
+records the passive view counts as `Mirrors` and `RestartMirrors`.
+
+All 21 Ocuvera tests passed. Both the published and installed System32
+executables passed the x64 native check and all 25 original playback tests.
+Every original had one mirror on both launches. Rainstorm and Zot! reached
+intermediate frames. Installed simulated overnight selection yielded
+Whitney → Rose → Wrap Around → Whitney. Private reports are under
+`artifacts/mirror-playback/{staged-all,installed-all}/`.
+Hardware refresh synchronization and visible placement on physical monitors
+remain unmeasured.
+
+## December 23 single-file acceptance with Mountains
+
+The Release x64 SingleFileScr build has SHA-256
+`32868BA8B4DB2334A38AE33F0BF39312B455FE5C7181F63297147B1994B47BC8`.
+The native probe passed with AX=12 and hook stop/resume. With the configured
+collection, all 25 originals passed offscreen WPF playback, rotation to
+Whitney, restart and awaited shutdown. Mountains presented eight images,
+then two on restart, and returned CLOSE=0 and WEP=1. The two-original test
+observed Whitney → Penrose → Mountains → Whitney at simulated local times
+23:59, midnight, 03:00 and 06:00. Both reports are under the ignored
+`artifacts/mountains-playback/` directory in `staged-all/` and `pair/`.
+The [three-minute measurements](research/mountains.md) exercise the shared
+worker separately from these short scene checks.
+
+After a separate rehearsal, a one-time PowerShell process waited for the
+running saver to exit using `Process.WaitForExit` with a 24-hour timeout.
+It superseded the earlier Penrose-only updater. On December 23 at 22:19
+Central it verified the selection, backup and build, obtained exclusive
+access to `System32\ocuvera.scr`, checked the old hash and wrote the
+combined build in place. The installed hash matched the release above.
+Native and offscreen checks passed. The ignored `artifacts/mountains-playback/`
+folder contains `installed.log` and the `installed/` reports.
+
+A normal System32 session from 22:39 to 23:27 listed all 25 originals
+including both new profiles. On December 24 at 02:37 Central a separate
+installed recheck passed with System32 as the working directory. Mountains
+and Penrose each presented eight frames, restarted with two more and
+returned CLOSE=0 and WEP=1. The simulated clock yielded Whitney → Penrose
+→ Mountains → Whitney. The actual midnight transition, physical monitor
+placement and a second machine remain unverified.
+
+## December 23 single-file acceptance with Penrose
+
+The Release x64 SingleFileScr build has SHA-256
+`175840E53E6E622B934E512C7A001568AA8E65B83A471983FD276EC8BF5D017B`.
+The native probe returned AX=12 and confirmed hook stop and resume. The
+published saver found 24 distinct supported identities under the configured
+collection, including two copies of the same AD20 Penrose counted once.
+Each original presented at least eight frames, rotated to Whitney, restarted,
+presented at least two frames and completed awaited shutdown. The check also
+requires balanced guest global allocations. Penrose returned CLOSE=0 and
+WEP=1, with 698 allocations and 698 frees in the first run of that report.
+
+The opt-in `--verify-after-dark-playback-offscreen` flag accepts the same
+input and output directories as `--verify-after-dark-playback`. It shows
+real WPF windows outside the virtual desktop without activation and skips
+native topmost placement. Normal screensaver placement stays unchanged.
+The two-original test advanced a manager-local clock through 23:59, midnight,
+03:00 and 06:00. It observed Whitney → Mondrian → Penrose → Whitney.
+The full folder run observed Whitney → Starry Night → Puzzle → Whitney.
+The Windows clock and saved settings stayed unchanged.
+
+Local reports are under `artifacts/penrose-playback/final-pair/` and
+`artifacts/penrose-playback/staged-all/`. These launches prove the published
+binary, including both scene transitions. The [seven-minute run](research/penrose-regions.md)
+exercises the library worker separately. The installed saver was running
+during deployment. Its file was backed up and a one-time update was queued
+for normal exit. The combined Mountains build superseded that pending
+update before it ran. An unattended Windows launch
+of the new build and physical monitor placement remain unverified.
+
+## December 20 System32 acceptance
+
+The selected x64 `System32\ocuvera.scr` was backed up and replaced in place
+with the verified SingleFileScr build. The installed SHA-256 was
+`FD86F232BE55D6C13DA21FCAE930C77DECF36029450A58C82B4AB570E02979C4`.
+The selection, activation, timeout, security setting and Ocuvera settings
+file were unchanged. The installed native probe reported AX=12 and a successful
+hook, stop and resume.
+
+The installed process ran with System32 as its working directory and the
+configured external collection as input. All 23 distinct originals presented
+at least eight images, rotated to Whitney, returned for at least two more
+images and completed concurrent stop and advance requests. All returned
+CLOSE=0. Each of the 22 DLLs returned WEP=1. Starry Night ended at CLOSE.
+Rainstorm and Zot! presented intermediate frames. Seven Ocuvera tests passed.
+
+Private evidence is in `artifacts/five-originals/installed-playback/report.json`
+in the After Darker checkout. These were explicit diagnostic launches. The
+automatic idle trigger, second machine, physical multi-monitor behavior and
+long-term rotation frequency were outside the check.
+
+## Earlier evidence and reproduction
 
 The published LocalAppData `.scr`, started directly from another working directory,
 passed the real window/scene/rotation acceptance for **all 18 available supported

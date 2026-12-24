@@ -2,13 +2,18 @@
 
 Open `AfterDarker.sln`, set **AfterDarker.Wpf** as the startup project, and press
 F5. With the analyzed `ad/Mondrian.ad` present, the window starts automatically.
-Choose **File > Load AD file…** to select **Mondrian**, **Spiral Gyra**, **Rainstorm**,
-**Fade Away**, **Lasers**, **Magic**, **String Theory**, **Zot!**, **Hard Rain**, **Shapes**, **Spheres**,
-**Stained Glass**, **Gravity**, **Can of Worms**, **GeoBounce**, **Nocturnes**, **Punch Out**, or **Puzzle**. Loading
+Choose **File > Load AD file…** to select an original from the
+[supported registry](../src/AfterDarker.Runtime/SupportedModules.cs).
+For Mountains, open either `AD20/MOUNTAIN.AD` or the matching `Mountains.ad`. Loading
 starts playback automatically; the menu can also switch modules while playing.
 The previous guest shuts down before the new one starts. Unsupported files or
 versions are rejected by their content hash before stopping an active guest.
 Stop lets you change speed and Run a fresh guest. No original modules are distributed.
+
+[Mountains](research/mountains.md) runs the original Earth view with complexity 3
+and zoom 50. Its generic speed control is disabled. The module displays a
+status line, builds the terrain, then holds the finished landscape between
+redraws. The first two live checks saw new landscapes about 14 seconds apart.
 
 Can of Worms uses ten eleven-segment worms on a white image. GeoBounce uses a
 colored/shaded tetrahedron. Nocturnes uses colored eyes decoded from its own

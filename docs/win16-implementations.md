@@ -11,6 +11,10 @@ ushort LocalAlloc(ushort dataSelector, LocalMemoryFlags flags, ushort bytes);
 FarPointer16 LocalLock(ushort dataSelector, ushort handle);
 ushort LocalUnlock(ushort dataSelector, ushort handle);
 ushort LocalFree(ushort dataSelector, ushort handle);
+ushort GlobalAlloc(GlobalMemoryFlags flags, uint bytes);
+ushort GlobalFree(ushort handle);
+FarPointer16 GlobalWire(ushort handle);
+bool GlobalUnWire(ushort handle);
 FarPointer16 GlobalLock(ushort handle);
 ushort GlobalUnlock(ushort handle);
 FarPointer16 GetDOSEnvironment();
@@ -35,8 +39,9 @@ not yet been placed into CPU registers.
 | LocalLock | Resolves a local handle under caller DS and pins a movable block; AX is the near offset, DX its selector. |
 | LocalUnlock | Decreases a movable lock count; zero after the last lock is normal. |
 | LocalFree | Releases the identity and coalesces its free extent; it does not unmap memory or free an OS allocation. |
-| GlobalLock | Looks up a resident guest block, checks its backing memory, increments its lock count, and returns its guest address. |
-| GlobalUnlock | Releases one lock and reports how many remain. |
+| GlobalAlloc / GlobalFree | Acquire and retire an owned fixed data segment. The returned HGLOBAL identifies the selector. |
+| GlobalLock / GlobalUnlock | Count resident host borrows. Ordinary fixed allocations return a checked pointer without a counted borrow. |
+| GlobalWire / GlobalUnWire | Count explicit holds on a guest allocation. The last successful unwire returns TRUE. |
 | GetDOSEnvironment | Returns the address of a supplied empty guest environment; rejects absent or unsupported contents. |
 | GetTickCount | Reads the per-guest clock: deterministic stepping for tests/captures or monotonic elapsed time for live playback. USER #15 GetCurrentTime uses this same method. |
 | SetRect | Writes the four signed corners unchanged to checked guest memory. |
@@ -56,11 +61,19 @@ not yet been placed into CPU registers.
 | CreateCompatibleDC / DeleteDC | Allocate/release a bounded memory DC with default attributes; deleting it releases selections but retains separately owned bitmap pixels. |
 | CreateCompatibleBitmap | Allocate bounded RGB storage against a color DC, returning an owned guest handle; unsupported monochrome requests fail explicitly. |
 | BitBlt | Combine source/destination pixels using SRCCOPY, SRCAND, SRCPAINT or the supported brush-through-mask operation; preserve overlapping source pixels. Destination clipping applies, source clipping does not. |
-| Polygon | Read checked signed vertices, fill alternate crossing pairs and close the selected cosmetic outline; preserve the current position. |
+| GetAsyncKeyState | Return zero for a signed virtual key. The guest sees no down or recently pressed input. |
+| SetPolyFillMode | Select ALTERNATE (1, default) or WINDING (2) for this DC. Return the previous value or zero on invalid mode. |
+| Polygon | Read checked signed vertices, fill according to the DC, close the selected cosmetic outline and preserve the current position. |
+| CreatePolygonRgn / GetRgnBox | Copy 2–256 signed POINTs. Store full ALTERNATE or WINDING coverage. Report tight pixel bounds and region complexity. |
+| RectInRegionOld / OffsetRgn | Query rectangular or polygonal coverage. Translate guest-owned regions with checked signed offsets. |
+| CombineRgn / FillRgn | Intersect or subtract rectangles and polygon bands with aliased destinations. Paint using the explicit brush. Ellipse fills use existing approximate coverage. |
+| LPtoDP / Polyline | Map signed points through the MM_TEXT origin. Stroke successive pairs with a solid copy pen of width 1–3 or a null pen. Preserve the current point. |
+| FrameRgn | Apply an inside frame before DC clipping, using independent horizontal/vertical thicknesses of 1–256. See [Penrose measurements](research/penrose-regions.md). |
 | LoadBitmap | Resolve a checked guest name/ordinal through NE directory/alias tables, decode an uncompressed DIB and allocate an owned bitmap. |
 | CreateRectRgnIndirect / CreateEllipticRgnIndirect | Read a checked signed RECT and allocate bounded immutable device-coordinate geometry. Ellipse edges use the documented approximation. |
 | SelectClipRgn | Copy geometry into the DC, or clear the explicit clip for handle zero; return region complexity. |
 | SetTextColor / SetBkColor / SetBkMode | Retain per-DC attributes and return previous values. Text/background colors also expand zero/one bits of monochrome source bitmaps. |
+| TextOut | Read up to 256 counted bytes. Draw [fixed status lettering](research/mountains.md) at the signed top-left through the origin and clip, honoring opaque or transparent background. |
 | PatBlt | Fill using the selected brush and PATCOPY, independently of ROP2; reject other operation codes. |
 | AD_SND named calls | Report unavailable audio and null sound resources through the separate stateless implementation; no decoding, playback or audio handles. |
 
@@ -69,6 +82,41 @@ One instance per guest keeps handles, initialized heaps, versions, and clocks
 independent. Making these mutable values static would allow one emulator or
 test to affect another. The reusable [GuestGlobalBlocks](../src/AfterDarker.Core/Win16/GuestMemory16.cs)
 registry supplies the handle lookup and lock-count mechanics.
+
+## Fixed global allocations
+
+[GuestGlobalBlocks.Heap.cs](../src/AfterDarker.Core/Win16/GuestGlobalBlocks.Heap.cs)
+shares the existing handle registry. [IGuestSegmentPool](../src/AfterDarker.Core/Win16/GuestMemory16.cs)
+owns the storage contract. See the [memory layout](architecture.md#dynamic-guest-storage).
+
+| KERNEL ordinal | Pascal arguments in source order | Result |
+| --- | --- | --- |
+| 3 GetVersion | none | configured DWORD in DX:AX (default 0000:0A03) |
+| 15 GlobalAlloc | flags WORD, bytes DWORD (high word pushed first) | HGLOBAL in AX or zero |
+| 17 GlobalFree | HGLOBAL | zero in AX on success, original handle on failure |
+| 111 GlobalWire | HGLOBAL | DX:AX holds selector:0000 or NULL |
+| 112 GlobalUnWire | HGLOBAL | AX=1 on final release, otherwise zero |
+
+Accept 1 through 65,536 bytes with fixed, no-compact, no-discard and zero-init
+semantics. Zero bytes, larger requests and exhausted capacity return zero.
+Unsupported flags including movable stop at the gateway with the flag word.
+All fresh storage is cleared even if the caller omitted ZEROINIT. A second
+free cannot retire an unrelated resident record. After numerical handle
+reuse the guest must treat its prior pointer as invalid.
+
+The [Windows 3.x lock-count clarification](https://ftp.zx.net.nz/pub/Patches/ftp.microsoft.com/MISC/KB/en-us/61/285.HTM)
+distinguishes ordinary fixed protected-mode objects from discardable
+allocations and DGROUP. A fixed GlobalLock followed by GlobalUnWire, as
+observed in Penrose, leaves zero locks. An unmatched unwire returns false.
+Only explicit wires prevent freeing one of these blocks. See the
+[Windows 3.0 Programmer's Reference, GlobalUnWire and GlobalWire](https://www.bitsavers.org/pdf/microsoft/windows_3.0/Windows_Programmers_Reference_1990.pdf#page=417).
+Stable slots take the place of the historical relocation to low memory.
+Host records and resource handles retain the original balanced-borrow checks
+at every phase. Guest-owned blocks may survive draw calls but must be gone at
+shutdown. GlobalHeap snapshots count requested bytes and successful operations.
+The page budget includes rounding and is maintained separately by the pool.
+
+## Import dispatch
 
 [Win16Imports](../src/AfterDarker.Core/Win16/Win16Imports.cs) owns import identities,
 synthetic addresses, and ABI metadata. [Win16ApiDispatcher](../src/AfterDarker.Core/Win16/Win16ApiDispatcher.cs)

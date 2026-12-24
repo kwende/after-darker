@@ -12,23 +12,16 @@ the remaining original modules still retain their existing scope.
 
 ## Current position
 
-As of the September 28 Spheres production verification and refreshed registry audit:
+On December 23, **20 of 26 selections** ran in After Darker and passed
+local playback, rotation, restart and shutdown in the published Ocuvera
+single-file saver using offscreen windows. The six
+remaining selections have identified artifacts and unresolved compatibility
+work. See the [five new profiles and their evidence](../research/five-originals.md)
+and [integration record](../ocuvera-integration.md).
 
-- **14 supported** by the production After Darker runtime and WPF player, for
-  their exact registered artifacts and documented profiles.
-- **11 identified but unimplemented.** Their last recorded runtime probes stop
-  in the loader; fixing those first barriers does not establish the rest of the
-  work required.
-- **1 identity/execution investigation:** Starry Night. The original host plays
-  it according to the owner, but no standalone module was found in our collection.
-- **14 selected originals locally integrated in Ocuvera**, as of October 4.
-  Installed-host short playback, rotation and cleanup passed. Second-machine,
-  physical multi-monitor and longer soak validation remain; 12 selections still
-  lack runtime support. See [integration evidence](../ocuvera-integration.md).
-
-The repository has **18 supported modules in total**. Can of Worms, Punch Out,
-Puzzle and Zot! are already supported but are outside this selected list. Keep
-their support; they do not add new Milestone 1 requirements.
+The runtime supports **25 originals in total**. Can of Worms, Punch Out, Puzzle,
+Warp and Zot! are outside the fixed list. Warp was added as an optional original
+alongside this batch. It leaves the approved 26 selections unchanged.
 
 ## Approved list and identity audit
 
@@ -39,12 +32,12 @@ It preserves the owner's order; order is not a mandated implementation sequence.
 
 | # | Milestone name | Identified artifact | Current runtime state |
 | --- | --- | --- | --- |
-| 1 | Starry Night | No standalone `.AD`; name found in `ADW30.EXE` and `ADTASK.DLL` | Identity/execution investigation; original-host playback only |
-| 2 | Rose | `AD30/ROSE.AD` | Unimplemented; prior loader barrier: OS fixup |
+| 1 | Starry Night | `ADW30.EXE` embedded `MODULE` | **Supported** with skyline, stars and XOR sprite |
+| 2 | Rose | `AD30/ROSE.AD` | **Supported** with two named raw tables |
 | 3 | Spheres | `AD30/SPHERES.AD` | **Supported**: shaded color spheres, clearing after 100 spheres |
 | 4 | Aquatic Realm | `AD20/AQUA.AD` | Unimplemented; prior loader barrier: additive relocation |
 | 5 | Clocks | `AD20/CLOCKS.AD`; `AD30/CLOX3.AD` is an alternative version | Unimplemented; prior loader barrier: additive relocation |
-| 6 | Down the Drain | `AD20/DRAINO.AD` | Unimplemented; prior loader barrier: OS fixup |
+| 6 | Down the Drain | `AD20/DRAINO.AD` | **Supported** over a generated color pattern |
 | 7 | Fade Away | `AD20/FADE.AD` | **Supported**: Radar effect over a white image |
 | 8 | GeoBounce | `AD20/3DBOUNCE.AD` | **Supported**: shaded tetrahedron profile |
 | 9 | Globe | `AD20/GLOBE.AD` | Unimplemented; prior loader barrier: additive relocation |
@@ -54,16 +47,16 @@ It preserves the owner's order; order is not a mandated implementation sequence.
 | 13 | Magic | `AD20/MAGIC.AD` | **Supported**: 100-line trail, horizontal mirroring |
 | 14 | Marbles | `AD20/MARBLES.AD` | Unimplemented; prior loader barrier: additive relocation |
 | 15 | Mondrian | `AD20/MONDRIAN.AD` | **Supported** |
-| 16 | Mountains | `AD20/MOUNTAIN.AD` | Unimplemented; prior loader barrier: OS fixup |
+| 16 | Mountains | `AD20/MOUNTAIN.AD` | **Supported**. [Earth, complexity 3, zoom 50](../research/mountains.md). Thirteen settled landscapes in three minutes live. |
 | 17 | Nocturnes | `AD20/NOCTURNE.AD` | **Supported**: colored eye sprites |
-| 18 | Penrose | `AD20/PENROSE.AD` | Unimplemented; prior loader barrier: OS fixup |
+| 18 | Penrose | `AD20/PENROSE.AD` | **Supported**. [Original Random tiles](../research/penrose-regions.md), seven minutes live and a controlled stop inside draw 125. |
 | 19 | Rainstorm | `AD20/RAINSTOR.AD` | **Supported**, including intermediate lightning presentation |
 | 20 | Shapes | `AD20/SHAPES.AD` | **Supported**: color profile with direct-RGB adaptation |
 | 21 | Spiral Gyra | `AD20/SGYRA.AD` | **Supported** |
 | 22 | Stained Glass | `AD20/STAINED.AD` | **Supported**: fixed color controls |
 | 23 | String Theory | `AD20/STRING.AD` | **Supported**: three groups of 100 strings |
 | 24 | Vertigo | `AD20/VERTIGO.AD` | Unimplemented; prior loader barrier: OS fixup |
-| 25 | Wrap Around | `AD20/WRAP.AD` | Unimplemented; prior loader barrier: OS fixup |
+| 25 | Wrap Around | `AD20/WRAP.AD` | **Supported** with direct RGB colors |
 | 26 | Flying Toasters | `AD30/TOASTER3.AD`, internally **Flying Toasters Pro** | Unimplemented; prior loader barrier: additive relocation |
 
 “Prior loader barrier” refers to the September 20 execution audit of the same
@@ -87,14 +80,12 @@ and earlier execution/test records, not filename matching.
 - **Aquatic Realm:** `AQUA.AD` matches the original local
   `Aquatic Realm.ad.dll` byte for byte. `FISH3.AD` identifies itself as Fish Pro
   and is not silently substituted for Aquatic Realm.
-- **Wrap Around is not Warp.** The successful `WARP.AD` diagnostic does not
-  count toward `WRAP.AD`. Likewise, `TOILET.AD` is Flying Toilets, not Down the
-  Drain, and Hard Rain and Rainstorm remain separate selections.
-- **Starry Night:** the host and `ADTASK.DLL` contain its name and the owner has
-  seen it run through WineVDM. This is consistent with a built-in host effect,
-  but strings alone do not locate its executable implementation. Determine
-  where the original code lives and how to invoke it in our runtime. Do not
-  count a native recreation or whole-host WineVDM playback as completion.
+- **Wrap Around** and **Warp** have distinct hashes, profiles and original
+  dispatchers. Only Wrap Around belongs to Milestone 1. Down the Drain uses
+  `DRAINO.AD`. Flying Toilets uses `TOILET.AD`.
+- **Starry Night** runs via the preserved ADW30 host's exported `MODULE` at
+  S3:F7F2. The executable is parsed as data. Its dispatcher runs inside the
+  guest, with S5 supplying both SS and DGROUP and a real CLOSE on shutdown.
 
 One verified version per selection is sufficient, consistent with the owner's
 acceptance of older or updated modules. Preserve distinct versions and record
@@ -120,8 +111,8 @@ For each selected screensaver:
 Then complete the [Ocuvera integration acceptance work](../ocuvera-compatibility.md):
 package consumption, stable original-module identities, user-supplied file
 discovery, selection/rotation alongside native scenes, copied frame delivery,
-bounded execution and awaited shutdown, primary-only playback with secondary
-display blanking, and the published
+bounded execution and awaited shutdown, one guest mirrored across displays
+through a shared bitmap, and the published
 Windows x64 `.scr`/native-dependency path. Integration needs its own evidence;
 it does not follow automatically from WPF playback.
 
@@ -130,11 +121,13 @@ is a future enhancement, not a newly added blocker for this milestone.
 
 ## How this changes the next work
 
-**Spheres is complete in the production runtime.** Its [execution record](../research/spheres-execution.md)
-verifies 3,401 draws, the 100-sphere clear cycle, bounded brush ownership and WPF
-lifecycle. No new Win16 implementation was required. Choose the next selected
-module from the eleven known artifacts with loader barriers, or investigate
-Starry Night's original code; the older candidate list does not expand v1 scope.
+The [candidate runs](../research/original-candidate-review.md) reached
+GlobalAlloc in Penrose, CreatePalette in Vertigo and keyboard/text services
+in Mountains after retaining x87 sites. Penrose now uses the shared heap,
+polygon regions and its own instruction budget. Mountains now reuses the
+polygon scanlines and has per-DC fill mode, status text and a no-input policy.
+Aquatic Realm, Clocks, Globe and Marbles share the separate AD_RSRC question.
+Flying Toasters Pro still has a loader barrier.
 
 For the remaining choices, focus tracing and shared-service work on these names.
 Use the [WineVDM tracing assessment](../research/winevdm-tracing-assessment.md)
@@ -156,7 +149,7 @@ Earlier runtime evidence is linked from the
 [current status](../current-status.md), and
 [test guide](../testing.md). The original scope audit did not execute guests. The September 28 Spheres work
 adds six local execution cases (359 tests including the public suite) and a
-passing WPF playback/readback and lifecycle smoke. Ocuvera remains unverified.
+passing WPF playback/readback and lifecycle smoke. Ocuvera verification followed in October and December.
 
 Recheck local identities and registry status with:
 

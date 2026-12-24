@@ -4,10 +4,55 @@ Both applications have a checked-in **LocalAppData** folder-publish profile.
 No administrator session, installer, System32 copy or package feed is required.
 The profiles publish Release / Windows x64 / framework-dependent applications.
 
+### System32 deployment for Ocuvera
+
+For a System32 installation use Ocuvera's **SingleFileScr** profile. Copy only
+the resulting `ocuvera.scr` to System32 and select it in Screen Saver Settings.
+The self-contained .NET bundle extracts its native libraries into the user's
+bundle cache. Managed startup needs no directory change. Ocuvera reads the
+original-module directory from its usual per-user settings. Verify with
+`tools/verify-after-dark-installation.ps1 -ExecutablePath "$env:WINDIR\System32\ocuvera.scr"`
+from the Ocuvera checkout. See [the installed Lasers playback result](current-status.md#november-14-original-lasers-played-inside-ocuveras-system32-single-file-saver).
+
+### November 1 registration correction
+
+Ocuvera's current destination is `%LOCALAPPDATA%\ADToast\adtoast.scr`.
+The previously published `%LOCALAPPDATA%\OcuveraToasters\ocuvera.scr` was not
+what Windows actually launched. Do not verify selection from the registry alone:
+inspect the path of the process launched by Windows, and check a fresh AD discovery log.
+
+On the investigated machine, `desk.cpl,InstallScreenSaver` and the settings dialog
+rewrote the application path to `OCUVER~1`. That short directory resolved to
+`ocuvera-screensaver` (the settings directory), not `OcuveraToasters` (the application).
+Both directories were reported with the same short alias. The dialog selected the
+old System32 `ocuvera.scr` by the familiar name; a distinct filename instead showed
+None when its generated path did not exist. These are local observations, not a
+claim that all Windows systems have duplicate aliases.
+
+The complete verified installation was copied to ADToast and its apphost copied
+to adtoast.scr. Both names fit 8.3 limits and avoid this directory-alias conversion
+and the old executable's name. The LocalAppData profile and native-check script
+now target that location. The owner settings remain in `ocuvera-screensaver`.
+
+Installation was performed with the following command (the actual path here has
+no spaces; this legacy entry point stored literal quotes when quotes were supplied):
+
+```powershell
+$saver = Join-Path $env:LOCALAPPDATA 'ADToast\adtoast.scr'
+& "$env:WINDIR\System32\rundll32.exe" desk.cpl,InstallScreenSaver $saver
+```
+
+The Windows settings preview then launched that exact path with `/s`, and the
+fresh log reported 18 supported originals. The installed native check passed
+AX=12 and hook stop/resume. Active=1, timeout=600 and secure-resume=1 were preserved.
+This proves Windows preview selection, not yet a subsequent unattended idle launch.
+Do not claim the latter without observing its process path. No scheduler changes
+were made and the old installations were retained.
+
 | Project | Destination | Executable |
 | --- | --- | --- |
 | AfterDarker.Wpf | `%LOCALAPPDATA%\AfterDarker` | `AfterDarker.Wpf.exe` |
-| Ocuvera `screensaver` | `%LOCALAPPDATA%\OcuveraToasters` | `ocuvera.scr` |
+| Ocuvera `screensaver` | `%LOCALAPPDATA%\ADToast` | `adtoast.scr` |
 
 ## Use it
 
@@ -24,7 +69,7 @@ The profiles publish Release / Windows x64 / framework-dependent applications.
    republishing, since Windows can lock loaded files.
 
 The `.scr` is the screensaver executable; After Darker's WPF app remains a
-standalone player. Select the installed `ocuvera.scr` as your Windows screensaver
+standalone player. Select the installed `adtoast.scr` as your Windows screensaver
 once (its Explorer **Install** context-menu action opens screensaver settings).
 Publishing does not change the selected screensaver, idle timeout or lock settings.
 The user can apply those settings separately; no registry mutation is hidden in a build.

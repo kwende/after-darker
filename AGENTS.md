@@ -143,10 +143,11 @@ snapshot, proposed work and acceptance checks.
 - Transfer copied pixels and typed metadata across the presentation boundary.
   WPF objects belong to the UI thread. Preserve intermediate images needed by
   Rainstorm/Zot!, bounded buffering, and explicit guest-resolution/scaling rules.
-  Original AD playback is primary-monitor-only (owner decision, September 30),
-  using Ocuvera's PrimaryOnlyWithBlanking mode for secondary displays. Keep one
-  guest, worker and mailbox consumer. Do not add mirrored playback, frame fan-out,
-  per-monitor guests or cross-monitor seed coordination for this integration.
+  The December 24 owner request supersedes September 30 secondary blanking.
+  Original AD playback mirrors one UI-owned bitmap across all displays via
+  Ocuvera's MirroredBitmap mode. Keep one guest, worker and mailbox consumer.
+  Secondary windows only present that bitmap. Do not start per-monitor guests,
+  consume the mailbox per display or coordinate independent random seeds.
 - Give originals stable identities distinct from native recreations. Discover
   user-supplied files through supported artifact identities, not filenames alone.
   Packages must not contain proprietary AD files or require the local `/ad/`

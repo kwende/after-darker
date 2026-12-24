@@ -18,11 +18,18 @@ def audit(repository):
     constants = dict(re.findall(r'public const string (\w+) = "([A-F0-9]{64})"', registry))
     mondrian = (repository / "src/AfterDarker.Core/AfterDark/MondrianInitialization.cs").read_text(encoding="utf-8")
     constants["MondrianInitialization.Sha256"] = re.search(r'Sha256 = "([A-F0-9]{64})"', mondrian)[1]
-    supported = {constants[symbol]: name for symbol, name in re.findall(
-        r'^\s*(\w+(?:\.Sha256)?) => "([^"]+)"', registry, re.MULTILINE) if symbol in constants}
+    registrations = re.findall(
+        r'^\s*new\("[^"]+", "([^"]+)", (\w+(?:\.Sha256)?)\),', registry, re.MULTILINE)
+    supported = {constants[symbol]: name for name, symbol in registrations}
     entries = manifest["entries"]
     errors = []
     checked_paths = 0
+    # Match the manifest's Windows checkout digest on either line-ending convention.
+    digest = hashlib.sha256(registry.replace("\n", "\r\n").encode()).hexdigest().upper()
+    if digest != manifest["supported_registry_sha256"]:
+        errors.append("Production registry changed since the recorded audit.")
+    if not supported or len(supported) != len(registrations):
+        errors.append("Missing or duplicate supported identities in the production registry.")
     if len(entries) != 26 or len({entry["id"] for entry in entries}) != 26:
         errors.append("Milestone must contain exactly 26 distinct approved identities.")
     for entry in entries:
@@ -34,6 +41,8 @@ def audit(repository):
                 profile = supported.get(artifact["sha256"])
                 if (profile is not None) != (entry["runtime_status"] == "supported"):
                     errors.append(f'{entry["name"]}: manifest status disagrees with production registry')
+                if artifact["supported_profile"] != profile:
+                    errors.append(f'{entry["name"]}: incorrect recorded profile')
                 if profile is not None and profile != entry["name"]:
                     errors.append(f'{entry["name"]}: registry name is {profile}')
             for relative_path in artifact["paths_relative_to_ad"]:
@@ -56,6 +65,7 @@ def audit(repository):
             if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest().upper() != evidence["sha256"]:
                 errors.append(f'{entry["name"]}: host evidence missing or changed')
     counts = dict(Counter(entry["runtime_status"] for entry in entries))
+    counts["ocuvera_locally_verified"] = sum(entry["ocuvera_status"] == "locally_verified" for entry in entries)
     if counts != manifest["counts"]:
         errors.append("Manifest summary counts disagree with entries.")
     return {"milestone_entries": len(entries), "counts": counts, "checked_artifact_paths": checked_paths,
