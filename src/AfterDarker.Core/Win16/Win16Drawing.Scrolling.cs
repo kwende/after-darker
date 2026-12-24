@@ -12,7 +12,7 @@ public sealed partial class Win16Drawing
     {
         Win16DeviceContext context = RequireDeviceContext(hdc);
         if (updateRegion != 0) throw new NotSupportedException("ScrollDC update regions are not implemented.");
-        if (context.Clip is { Elliptic: true }) throw new NotSupportedException("ScrollDC requires rectangular DC clipping.");
+        if (context.Clip is { Complexity: 3 }) throw new NotSupportedException("ScrollDC requires rectangular DC clipping.");
         PixelSurface surface = context.Surface;
         var surfaceBounds = new ScrollBounds(0, 0, surface.Width, surface.Height);
         ScrollBounds clipping = ToDeviceBounds(clip, context.WindowOrigin, surfaceBounds).Intersect(surfaceBounds);

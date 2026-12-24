@@ -12,7 +12,7 @@ public sealed partial class Win16Drawing
         ushort sourceHdc, short sourceX, short sourceY, uint rasterOperation)
     {
         var operation = (BitmapRasterOperation)rasterOperation;
-        if (operation is not (BitmapRasterOperation.SourceCopy or BitmapRasterOperation.SourceAnd or BitmapRasterOperation.SourcePaint or BitmapRasterOperation.BrushThroughSourceMask))
+        if (operation is not (BitmapRasterOperation.SourceCopy or BitmapRasterOperation.SourceAnd or BitmapRasterOperation.SourceInvert or BitmapRasterOperation.SourcePaint or BitmapRasterOperation.BrushThroughSourceMask))
             throw new NotSupportedException($"Unsupported BitBlt raster operation {rasterOperation:X8}.");
         Win16DeviceContext destination = RequireDeviceContext(destinationHdc), source = RequireDeviceContext(sourceHdc);
         uint brush = operation == BitmapRasterOperation.BrushThroughSourceMask

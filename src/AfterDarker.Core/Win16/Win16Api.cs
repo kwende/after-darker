@@ -15,6 +15,9 @@ public sealed partial class Win16Api(Win16ApiState state)
 {
     /// <summary>Per-guest Windows state; never shared across simultaneously loaded modules.</summary>
     public Win16ApiState State { get; } = state;
+    /// <summary>The guest has no input queue. Neither down nor pressed-since-last-poll is set.</summary>
+    /// <remarks>The host retains exclusive responsibility for handling real input and exiting playback.</remarks>
+    public ushort GetAsyncKeyState(short virtualKey) => 0;
     /// <summary>Return the DC's logical origin as a packed signed Y:X coordinate pair.</summary>
     public uint GetWindowOrg(ushort hdc) => Drawing.GetWindowOrg(hdc);
     /// <summary>Choose the logical coordinate at device pixel zero, returning the previous packed origin.</summary>
@@ -135,22 +138,23 @@ public sealed partial class Win16Api(Win16ApiState state)
         return heap;
     }
 
-    /// <summary>Resolve a handle to its resident guest block and acquire a lock.</summary>
-    public FarPointer16 GlobalLock(ushort handle)
-    {
-        // The handle is a key, not an address. The registry verifies backing
-        // memory and increments its lock count before giving out the pointer.
-        // Unknown handles fail here; no unusable pointer reaches the guest.
-        return State.Blocks.Lock(handle);
-    }
+    /// <summary>Allocate one fixed global block. The caller supplies a DWORD byte count.</summary>
+    public ushort GlobalAlloc(GlobalMemoryFlags flags, uint bytes) => State.Blocks.Allocate(flags, bytes);
 
-    /// <summary>Release one lock and return the remaining lock count.</summary>
-    public ushort GlobalUnlock(ushort handle)
-    {
-        // Zero after the last unlock is normal: the block is now unlocked.
-        // Its memory remains allocated for the lifetime of this guest session.
-        return State.Blocks.Unlock(handle);
-    }
+    /// <summary>Release a guest-owned allocation. Failure returns the original handle.</summary>
+    public ushort GlobalFree(ushort handle) => State.Blocks.Free(handle);
+
+    /// <summary>Hold a guest-owned block until GlobalUnWire.</summary>
+    public FarPointer16 GlobalWire(ushort handle) => State.Blocks.Wire(handle);
+
+    /// <summary>Release an explicit wire, returning true on the final release.</summary>
+    public bool GlobalUnWire(ushort handle) => State.Blocks.Unwire(handle);
+
+    /// <summary>Resolve a handle, taking a counted borrow only for resident host blocks.</summary>
+    public FarPointer16 GlobalLock(ushort handle) => State.Blocks.Lock(handle);
+
+    /// <summary>Release a resident borrow. Ordinary fixed global allocations return zero.</summary>
+    public ushort GlobalUnlock(ushort handle) => State.Blocks.Unlock(handle);
 
     /// <summary>Return the guest address of our explicitly supplied empty environment.</summary>
     public FarPointer16 GetDOSEnvironment()

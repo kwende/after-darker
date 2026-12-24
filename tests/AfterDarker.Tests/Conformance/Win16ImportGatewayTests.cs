@@ -484,6 +484,8 @@ public sealed partial class Win16ImportGatewayTests
     [TestMethod]
     [DataRow("Rectangle")]
     [DataRow("CreateSolidBrush")]
+    [DataRow("SetPolyFillMode")]
+    [DataRow("TextOut")]
     public void ShapesImportsFailSymbolicallyWithoutReadingArgumentsWhenDrawingIsDisabled(string name)
     {
         using var setup = new Probe(drawing: false);
@@ -517,8 +519,15 @@ public sealed partial class Win16ImportGatewayTests
         public Probe(bool drawing = false, uint initialTick = Win16ApiState.DefaultInitialTick, Win16ModuleResources? resources = null)
         {
             var imports = new[] { new NeImport("KERNEL", 4, null), new("KERNEL", 18, null), new("KERNEL", 19, null),
+                new("KERNEL", 3, null), new("KERNEL", 15, null), new("KERNEL", 17, null),
+                new("KERNEL", 111, null), new("KERNEL", 112, null),
                 new("USER", 74, null), new("USER", 80, null), new("USER", 221, null), new("USER", 75, null), new("USER", 175, null), new("GDI", 36, null), new("GDI", 44, null),
                 new("GDI", 55, null), new("GDI", 65, null), new("GDI", 1, null), new("GDI", 2, null), new("GDI", 9, null),
+                new("KERNEL", 60, null), new("KERNEL", 61, null), new("KERNEL", 62, null), new("KERNEL", 63, null),
+                new("GDI", 40, null), new("GDI", 47, null), new("GDI", 64, null), new("GDI", 82, null),
+                new("GDI", 63, null), new("GDI", 134, null), new("GDI", 99, null), new("GDI", 101, null), new("GDI", 181, null), new("GDI", 41, null),
+                new("GDI", 37, null),
+                new("GDI", 6, null), new("GDI", 33, null), new("USER", 249, null),
                 new("KERNEL", 131, null), new("USER", 13, null), new("USER", 82, null), new("USER", 72, null), new("USER", 81, null), new("GDI", 87, null),
                 new("GDI", 61, null), new("GDI", 45, null), new("GDI", 69, null), new("GDI", 20, null), new("GDI", 19, null), new("USER", 76, null),
                 new("GDI", 24, null), new("GDI", 27, null), new("GDI", 29, null), new("GDI", 66, null),

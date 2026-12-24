@@ -56,6 +56,13 @@ internal sealed class WindowsDrawingOracle : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     internal struct NativePoint(int x, int y) { public int X = x, Y = y; }
     [DllImport("gdi32.dll")] internal static extern bool Polygon(nint context, NativePoint[] points, int count);
+    [DllImport("gdi32.dll")] internal static extern bool Polyline(nint context, NativePoint[] points, int count);
+    [DllImport("gdi32.dll")] internal static extern nint CreatePolygonRgn(NativePoint[] points, int count, int fillMode);
+    [DllImport("gdi32.dll")] internal static extern int GetRgnBox(nint region, out NativeRect bounds);
+    [DllImport("gdi32.dll")] internal static extern bool PtInRegion(nint region, int x, int y);
+    [DllImport("gdi32.dll")] internal static extern bool RectInRegion(nint region, ref NativeRect rectangle);
+    [DllImport("gdi32.dll")] internal static extern int CombineRgn(nint result, nint first, nint second, int mode);
+    [DllImport("gdi32.dll")] internal static extern bool FrameRgn(nint context, nint region, nint brush, int width, int height);
     [DllImport("gdi32.dll")] internal static extern nint CreateRectRgn(int left, int top, int right, int bottom);
     [DllImport("gdi32.dll")] internal static extern nint CreateEllipticRgn(int left, int top, int right, int bottom);
     [DllImport("gdi32.dll")] internal static extern int SelectClipRgn(nint context, nint region);

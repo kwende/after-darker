@@ -27,12 +27,49 @@ public static class Win16ApiDispatcher
         var arguments = new Win16ArgumentReader(argumentWords);
         switch (entry.Implementation)
         {
+            case Win16Imports.Handler.GetAsyncKeyState:
+                return new(api.GetAsyncKeyState(arguments.ReadSignedWord()));
+            case Win16Imports.Handler.SetPolyFillMode:
+                return new(api.SetPolyFillMode(arguments.ReadWord(), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.TextOut:
+                return BooleanResult(api.TextOut(arguments.ReadWord(), arguments.ReadSignedWord(),
+                    arguments.ReadSignedWord(), arguments.ReadFarPointer(), arguments.ReadSignedWord()));
             case Win16Imports.Handler.SetTextColor:
                 return new(api.SetTextColor(arguments.ReadWord(), arguments.ReadDoubleWord()));
             case Win16Imports.Handler.SetBkColor:
                 return new(api.SetBkColor(arguments.ReadWord(), arguments.ReadDoubleWord()));
             case Win16Imports.Handler.SetBkMode:
                 return new(api.SetBkMode(arguments.ReadWord(), arguments.ReadWord()));
+            case Win16Imports.Handler.FindResource:
+                return new(api.FindResource(arguments.ReadWord(), arguments.ReadFarPointer(), arguments.ReadFarPointer()));
+            case Win16Imports.Handler.LoadResource:
+                return new(api.LoadResource(arguments.ReadWord(), arguments.ReadWord()));
+            case Win16Imports.Handler.LockResource:
+                return new(PackFarPointer(api.LockResource(arguments.ReadWord())));
+            case Win16Imports.Handler.FreeResource:
+                return new(api.FreeResource(arguments.ReadWord()));
+            case Win16Imports.Handler.GetObject:
+                return new(api.GetObject(arguments.ReadWord(), arguments.ReadSignedWord(), arguments.ReadFarPointer()));
+            case Win16Imports.Handler.CreatePolygonRgn:
+                return new(api.CreatePolygonRgn(arguments.ReadFarPointer(), arguments.ReadSignedWord(), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.GetRgnBox:
+                return new(api.GetRgnBox(arguments.ReadWord(), arguments.ReadFarPointer()));
+            case Win16Imports.Handler.LPtoDP:
+                return BooleanResult(api.LPtoDP(arguments.ReadWord(), arguments.ReadFarPointer(), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.OffsetRgn:
+                return new(api.OffsetRgn(arguments.ReadWord(), arguments.ReadSignedWord(), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.RectInRegion:
+                return BooleanResult(api.RectInRegion(arguments.ReadWord(), arguments.ReadFarPointer()));
+            case Win16Imports.Handler.FrameRgn:
+                return BooleanResult(api.FrameRgn(arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord(),
+                    arguments.ReadSignedWord(), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.CreateRectRgn:
+                return new(api.CreateRectRgn(arguments.ReadSignedWord(), arguments.ReadSignedWord(),
+                    arguments.ReadSignedWord(), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.CombineRgn:
+                return new(api.CombineRgn(arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord()));
+            case Win16Imports.Handler.FillRgn:
+                return new(api.FillRgn(arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord()));
             case Win16Imports.Handler.CreateRectRgnIndirect:
                 return new(api.CreateRectRgnIndirect(arguments.ReadFarPointer()));
             case Win16Imports.Handler.CreateEllipticRgnIndirect:
@@ -43,6 +80,8 @@ public static class Win16ApiDispatcher
                 return BooleanResult(api.IsRectEmpty(arguments.ReadFarPointer()));
             case Win16Imports.Handler.Polygon:
                 return BooleanResult(api.Polygon(arguments.ReadWord(), arguments.ReadFarPointer(), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.Polyline:
+                return BooleanResult(api.Polyline(arguments.ReadWord(), arguments.ReadFarPointer(), arguments.ReadSignedWord()));
             case Win16Imports.Handler.LoadBitmap:
                 return new(api.LoadBitmap(arguments.ReadWord(), arguments.ReadFarPointer()));
             case Win16Imports.Handler.LocalAlloc:
@@ -66,6 +105,16 @@ public static class Win16ApiDispatcher
                     ushort heapBytes = arguments.ReadWord();
                     return BooleanResult(api.LocalInit(dataSelector, heapStart, heapBytes));
                 }
+            case Win16Imports.Handler.GetVersion:
+                return new(api.GetVersion());
+            case Win16Imports.Handler.GlobalAlloc:
+                return new(api.GlobalAlloc((GlobalMemoryFlags)arguments.ReadWord(), arguments.ReadDoubleWord()));
+            case Win16Imports.Handler.GlobalFree:
+                return new(api.GlobalFree(arguments.ReadWord()));
+            case Win16Imports.Handler.GlobalWire:
+                return new(PackFarPointer(api.GlobalWire(arguments.ReadWord())));
+            case Win16Imports.Handler.GlobalUnWire:
+                return BooleanResult(api.GlobalUnWire(arguments.ReadWord()));
             case Win16Imports.Handler.GlobalLock:
                 {
                     ushort blockHandle = arguments.ReadWord();

@@ -29,6 +29,8 @@ internal sealed class Win16DeviceContext(PixelSurface? surface, bool isMemory = 
     public uint BackgroundColor { get; set; } = 0xFFFFFF;
     /// <summary>OPAQUE (2) initially, or TRANSPARENT (1); retained independently of BitBlt.</summary>
     public ushort BackgroundMode { get; set; } = 2;
+    /// <summary>Polygon uses ALTERNATE (1) initially. WINDING (2) counts signed edge crossings.</summary>
+    public ushort PolygonFillMode { get; set; } = 1;
     /// <summary>The narrow default-bitmap operation observed before Punch Out selects its owned bitmap.</summary>
     public int DrawRectangle(Rectangle16 rectangle, uint? pen, uint? brush)
     {

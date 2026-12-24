@@ -61,14 +61,16 @@ public sealed partial class Win16Drawing
     public void Register(ushort hdc, PixelSurface surface)
     {
         if (hdc == 0) throw new ArgumentException("A null HDC is not a surface.");
-        if (hdc >= FirstPen && hdc < FirstRegion + RegionCapacity)
+        if (hdc >= FirstPen && hdc <= HostRegion)
             throw new ArgumentException("Host HDC identity overlaps the reserved guest GDI object ranges.");
         contexts.Add(hdc, new(surface));
     }
+    internal Point16 WindowOrigin(ushort hdc) => RequireDeviceContext(hdc).WindowOrigin;
+
     /// <summary>Return the signed logical origin packed as Y:X, as required by Win16 GetWindowOrg.</summary>
     public uint GetWindowOrg(ushort hdc)
     {
-        Point16 origin = RequireDeviceContext(hdc).WindowOrigin;
+        Point16 origin = WindowOrigin(hdc);
         return (ushort)origin.X | ((uint)(ushort)origin.Y << 16);
     }
     /// <summary>Map the given logical point to pixel zero and return the previous packed origin.</summary>
@@ -96,7 +98,7 @@ public sealed partial class Win16Drawing
         if (OperationCount < long.MaxValue) OperationCount++;
     }
 
-    /// <summary>Allocate a bounded guest pen; width two is currently supported by Ellipse only.</summary>
+    /// <summary>Allocate a bounded guest pen. Ellipse and Polyline support width two.</summary>
     public ushort CreatePen(short style, short width, uint color)
     {
         if (style != 0 || width is < 0 or > 3)

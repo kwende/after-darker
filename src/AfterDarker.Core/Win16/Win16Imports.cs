@@ -18,8 +18,11 @@ public static class Win16Imports
         LocalFree,
         LocalLock,
         LocalUnlock,
+        GetVersion, GlobalAlloc, GlobalFree, GlobalWire, GlobalUnWire,
         GlobalLock,
         GlobalUnlock,
+        FindResource, LoadResource, LockResource, FreeResource,
+        GetObject, CreateRectRgn, CombineRgn, FillRgn,
         Environment,
         Ticks,
         SetRect, CopyRect, UnionRect, ScrollDC,
@@ -48,7 +51,9 @@ public static class Win16Imports
         CreateCompatibleDC, CreateCompatibleBitmap, DeleteDC, PatBlt, IsRectEmpty, Polygon, LoadBitmap,
         CreateRectRgnIndirect, CreateEllipticRgnIndirect, SelectClipRgn,
         SetTextColor, SetBkColor, SetBkMode,
-        SoundOpen, SoundClose, SoundAsyncCapability, SoundLoadResource, SoundSetMode, SoundPlay, SoundFree
+        SoundOpen, SoundClose, SoundAsyncCapability, SoundLoadResource, SoundSetMode, SoundPlay, SoundFree,
+        CreatePolygonRgn, GetRgnBox, LPtoDP, OffsetRgn, RectInRegion, FrameRgn, Polyline,
+        SetPolyFillMode, TextOut, GetAsyncKeyState
     }
     /// <summary>One NE import bound to our synthetic code address and its known ABI.</summary>
     /// <param name="Import">Original module/ordinal or module/name identity.</param>
@@ -70,7 +75,7 @@ public static class Win16Imports
         => BindImports(image.Imports, gateway, enableDrawing);
 
     /// <summary>Bind explicit import identities, also used by source-authored guest conformance programs.</summary>
-    public static IReadOnlyList<ImportEntry> BindImports(IEnumerable<NeImport> imports, ushort gateway, bool enableDrawing = false)
+    public static IReadOnlyList<ImportEntry> BindImports(IEnumerable<NeImport> imports, ushort gateway, bool enableDrawing = false, bool trapUnknown = false)
     {
         // Ordinals/signatures: Wine 10.0 krnl386.exe16.spec, user.exe16.spec and gdi.exe16.spec.
         // Each synthetic address is OUR choice; its selector is a code gateway.
@@ -82,13 +87,22 @@ public static class Win16Imports
             ("KERNEL", 19, "GlobalUnlock", Handler.GlobalUnlock, 2, Win16ReturnLayout.WordInAx),
             ("KERNEL", 131, "GetDOSEnvironment", Handler.Environment, 0, Win16ReturnLayout.DwordInDxAx),
             ("USER", 13, "GetTickCount", Handler.Ticks, 0, Win16ReturnLayout.DwordInDxAx),
+            ("WIN87EM", 1, "WIN87EM", Handler.Unsupported, null, null),
+            ("KERNEL", 60, "FindResource", Handler.FindResource, 10, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 61, "LoadResource", Handler.LoadResource, 4, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 62, "LockResource", Handler.LockResource, 2, Win16ReturnLayout.DwordInDxAx),
+            ("KERNEL", 63, "FreeResource", Handler.FreeResource, 2, Win16ReturnLayout.WordInAx),
+            ("GDI", 40, "FillRgn", enableDrawing ? Handler.FillRgn : Handler.Unsupported, 6, Win16ReturnLayout.WordInAx),
+            ("GDI", 47, "CombineRgn", enableDrawing ? Handler.CombineRgn : Handler.Unsupported, 8, Win16ReturnLayout.WordInAx),
+            ("GDI", 64, "CreateRectRgn", enableDrawing ? Handler.CreateRectRgn : Handler.Unsupported, 8, Win16ReturnLayout.WordInAx),
+            ("GDI", 82, "GetObject", enableDrawing ? Handler.GetObject : Handler.Unsupported, 8, Win16ReturnLayout.WordInAx),
             ("KERNEL", 1, "FatalExit", Handler.Unsupported, null, null),
             ("KERNEL", 115, "OutputDebugString", Handler.Unsupported, null, null),
             ("KERNEL", 137, "FatalAppExit", Handler.Unsupported, null, null),
             ("GDI", 1, "SetBkColor", enableDrawing ? Handler.SetBkColor : Handler.Unsupported, 6, Win16ReturnLayout.DwordInDxAx),
             ("GDI", 2, "SetBkMode", enableDrawing ? Handler.SetBkMode : Handler.Unsupported, 4, Win16ReturnLayout.WordInAx),
             ("GDI", 9, "SetTextColor", enableDrawing ? Handler.SetTextColor : Handler.Unsupported, 6, Win16ReturnLayout.DwordInDxAx),
-            ("GDI", 33, "TextOut", Handler.Unsupported, null, null),
+            ("GDI", 33, "TextOut", enableDrawing ? Handler.TextOut : Handler.Unsupported, 12, Win16ReturnLayout.WordInAx),
             ("GDI", 87, "GetStockObject", enableDrawing ? Handler.GetStockObject : Handler.Unsupported, 2, Win16ReturnLayout.WordInAx),
             ("GDI", 346, "SetTextAlign", Handler.Unsupported, null, null),
             ("USER", 72, "SetRect", enableDrawing ? Handler.SetRect : Handler.Unsupported, 12, Win16ReturnLayout.Void),
@@ -139,6 +153,22 @@ public static class Win16Imports
             ("GDI", 44, "SelectClipRgn", enableDrawing ? Handler.SelectClipRgn : Handler.Unsupported, 4, Win16ReturnLayout.WordInAx),
             ("GDI", 55, "CreateEllipticRgnIndirect", enableDrawing ? Handler.CreateEllipticRgnIndirect : Handler.Unsupported, 4, Win16ReturnLayout.WordInAx),
             ("GDI", 65, "CreateRectRgnIndirect", enableDrawing ? Handler.CreateRectRgnIndirect : Handler.Unsupported, 4, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 3, "GetVersion", Handler.GetVersion, 0, Win16ReturnLayout.DwordInDxAx),
+            ("KERNEL", 15, "GlobalAlloc", Handler.GlobalAlloc, 6, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 17, "GlobalFree", Handler.GlobalFree, 2, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 111, "GlobalWire", Handler.GlobalWire, 2, Win16ReturnLayout.DwordInDxAx),
+            ("KERNEL", 112, "GlobalUnWire", Handler.GlobalUnWire, 2, Win16ReturnLayout.WordInAx),
+            ("GDI", 63, "CreatePolygonRgn", enableDrawing ? Handler.CreatePolygonRgn : Handler.Unsupported, 8, Win16ReturnLayout.WordInAx),
+            ("GDI", 134, "GetRgnBox", enableDrawing ? Handler.GetRgnBox : Handler.Unsupported, 6, Win16ReturnLayout.WordInAx),
+            ("GDI", 99, "LPtoDP", enableDrawing ? Handler.LPtoDP : Handler.Unsupported, 8, Win16ReturnLayout.WordInAx),
+            ("GDI", 101, "OffsetRgn", enableDrawing ? Handler.OffsetRgn : Handler.Unsupported, 6, Win16ReturnLayout.WordInAx),
+            ("GDI", 181, "RectInRegionOld", enableDrawing ? Handler.RectInRegion : Handler.Unsupported, 6, Win16ReturnLayout.WordInAx),
+            ("GDI", 41, "FrameRgn", enableDrawing ? Handler.FrameRgn : Handler.Unsupported, 10, Win16ReturnLayout.WordInAx),
+            ("GDI", 37, "Polyline", enableDrawing ? Handler.Polyline : Handler.Unsupported, 8, Win16ReturnLayout.WordInAx),
+            ("GDI", 6, "SetPolyFillMode", enableDrawing ? Handler.SetPolyFillMode : Handler.Unsupported, 4, Win16ReturnLayout.WordInAx),
+            ("USER", 249, "GetAsyncKeyState", Handler.GetAsyncKeyState, 2, Win16ReturnLayout.WordInAx),
+            ("GDI", 367, "AnimatePalette", Handler.Unsupported, null, null),
+            ("USER", 6, "PostQuitMessage", Handler.Unsupported, null, null),
         };
         // Recovered AD_SND.H uses named FAR PASCAL exports. Every BOOL/HSOUND
         // return is a WORD; a resource name is a far pointer, not a host string.
@@ -151,6 +181,7 @@ public static class Win16Imports
             ("ADWFREESOUND", Handler.SoundFree, 2)
         };
         const int firstGatewayOffset = 0x100, gatewaySpacing = 0x10;
+        int nextTrap = definitions.Length + soundDefinitions.Length;
         return Array.AsReadOnly(imports.Distinct().Select(import =>
         {
             if (string.Equals(import.Module, "AD_SND", StringComparison.OrdinalIgnoreCase))
@@ -165,6 +196,12 @@ public static class Win16Imports
             }
             int index = Array.FindIndex(definitions, definition => import.Name is null && definition.Ordinal == import.Ordinal &&
                 string.Equals(definition.Module, import.Module, StringComparison.OrdinalIgnoreCase));
+            // The embedded saver shares the whole application's import table.
+            // Unused application services get unique traps with no guessed ABI.
+            if (index < 0 && trapUnknown)
+                return new ImportEntry(import, $"{import.Module}!{import.Name ?? $"#{import.Ordinal}"}",
+                    new(gateway, checked((ushort)(firstGatewayOffset + nextTrap++ * gatewaySpacing))),
+                    Handler.Unsupported, null, null);
             if (index < 0) throw new NotSupportedException($"Unrecognized Win16 import {import.Module}!{import.Name ?? $"#{import.Ordinal}"}.");
             var definition = definitions[index];
             return new ImportEntry(import, $"{definition.Module}!{definition.Name} (#{definition.Ordinal})",

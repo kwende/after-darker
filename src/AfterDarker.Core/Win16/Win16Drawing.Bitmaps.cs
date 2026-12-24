@@ -43,6 +43,22 @@ public sealed partial class Win16Drawing
         return 0;
     }
 
+    /// <summary>Describe the selected host representation without disclosing its storage.</summary>
+    internal byte[]? BitmapDescriptor(ushort handle)
+    {
+        if (!bitmaps.TryGetValue(handle, out var bitmap)) return null;
+        byte[] descriptor = new byte[14]; // BITMAP16, bmType and bmBits stay zero.
+        int depth = monochromeBitmaps.Contains(handle) ? 1 : 24;
+        void Word(int index, int value) =>
+            System.Buffers.Binary.BinaryPrimitives.WriteInt16LittleEndian(descriptor.AsSpan(index), checked((short)value));
+        Word(2, bitmap.Width);
+        Word(4, bitmap.Height);
+        Word(6, ((bitmap.Width * depth + 15) / 16) * 2);
+        descriptor[8] = 1;
+        descriptor[9] = (byte)depth;
+        return descriptor;
+    }
+
     /// <summary>Create a memory DC with default drawing attributes and no selected color bitmap.</summary>
     public ushort CreateCompatibleDC(ushort sourceHdc)
     {
