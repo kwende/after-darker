@@ -14,6 +14,7 @@ internal sealed class LasersProfile : ModuleProfile<LasersState>
     private const int HistoryHandleOffset = 0x12, HistoryPointerOffset = 0x14, DrawCountOffset = 0x3F6;
     private const int SystemPointerOffset = 0x3E6, ModulePointerOffset = 0x4B2;
 
+    public override int InstructionLimit => 200_000;
     public override string Name => "Lasers";
     public override string Sha256 => SupportedModules.LasersSha256;
     public override bool AllowLocalHeapGrowth => true;

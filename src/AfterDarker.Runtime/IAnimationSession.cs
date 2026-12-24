@@ -14,7 +14,7 @@ public interface IAnimationSession : IDisposable
     int PixelByteCount { get; }
     /// <summary>Optional images inside a guest draw call. Consume synchronously; never call back into the session.</summary>
     event IntermediateFrameHandler? IntermediateFrameReady;
-    /// <summary>Execute DLL startup, PREINITIALIZE and INITIALIZE once.</summary>
+    /// <summary>Run the profile startup sequence through INITIALIZE once.</summary>
     void Initialize();
     /// <summary>Execute the original BLANK handler before drawing.</summary>
     void Blank();
@@ -22,7 +22,7 @@ public interface IAnimationSession : IDisposable
     void DrawFrame();
     /// <summary>Copy completed RGB pixels to caller-owned storage; no guest memory is exposed.</summary>
     void CopyPixelsTo(Span<byte> destination);
-    /// <summary>Execute CLOSE and WEP from a healthy call boundary; do not call after a guest fault.</summary>
+    /// <summary>Execute CLOSE and any required WEP from a healthy call boundary; do not call after a guest fault.</summary>
     void Shutdown();
     /// <summary>Return detached, bounded diagnostics before disposing the session.</summary>
     PlaybackResult GetPlaybackResult();

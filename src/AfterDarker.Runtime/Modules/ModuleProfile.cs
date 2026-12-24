@@ -8,6 +8,17 @@ public abstract class ModuleProfile<TState>
     public abstract string Name { get; }
     /// <summary>Exact supported artifact hash; observations are not valid for unknown revisions.</summary>
     public abstract string Sha256 { get; }
+    /// <summary>Preserve validated x87 fixups for this exact artifact.</summary>
+    internal virtual bool RetainX87 => Sha256 is SupportedModules.WrapAroundSha256 or
+        SupportedModules.RoseSha256 or SupportedModules.DownTheDrainSha256;
+    /// <summary>Permit diagnostic profiles to stop at the first unknown import actually reached.</summary>
+    internal virtual bool TrapUnknownImports => false;
+    /// <summary>Request the host's full-surface drawing area in AD_MODULE.hDrawRgn.</summary>
+    internal virtual bool SupplyDrawRegion => false;
+    /// <summary>Some modules populate their color table only when selected by the host.</summary>
+    internal virtual bool SendModuleSelected => false;
+    /// <summary>Guest instruction visits per invocation, including all resumes from Windows services.</summary>
+    public virtual int InstructionLimit => 50_000;
     /// <summary>Maximum managed service exits allowed in one ordinary lifecycle call.</summary>
     public virtual int ServiceExitLimit => SegmentedGuest.DefaultServiceExitLimit;
     /// <summary>CLOSE may need extra calls to undo all outstanding drawing operations.</summary>

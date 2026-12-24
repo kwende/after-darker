@@ -4,6 +4,7 @@ namespace AfterDarker.Runtime;
 /// <remarks>Circular punches, size 40, speed 5, sound off. See docs/research/bitmap-module-family.md.</remarks>
 internal sealed class PunchOutProfile : BitmapModuleProfile
 {
+    public override int InstructionLimit => 500_000;
     public override string Name => "Punch Out";
     public override string Sha256 => SupportedModules.PunchOutSha256;
     protected override int CompatibilityOffset => 0x34;

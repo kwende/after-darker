@@ -15,6 +15,7 @@ internal sealed class StringTheoryProfile : ModuleProfile<StringTheoryState>
     private const int FirstGroupColorOffset = 0x406, GroupRecordBytes = 26;
     private const int SystemPointerOffset = 0x3E2, ModulePointerOffset = 0x45C;
 
+    public override int InstructionLimit => 200_000;
     public override string Name => "String Theory";
     public override string Sha256 => SupportedModules.StringTheorySha256;
     public override bool AllowLocalHeapGrowth => true;

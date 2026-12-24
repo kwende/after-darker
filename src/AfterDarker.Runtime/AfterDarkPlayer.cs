@@ -9,7 +9,7 @@ public sealed class AfterDarkPlayer : IAsyncDisposable
 
     /// <summary>The single consumer reads copied RGB24 frames here, including intermediate checkpoints.</summary>
     public LatestFrameMailbox Frames { get; }
-    /// <summary>Observe faults during playback; successful completion contains CLOSE/WEP diagnostics.</summary>
+    /// <summary>Observe faults during playback; successful completion contains CLOSE and any DLL exit diagnostics.</summary>
     public Task<PlaybackResult> Completion { get; }
 
     /// <summary>Load verified bytes off the UI thread and start one serialized guest worker.</summary>

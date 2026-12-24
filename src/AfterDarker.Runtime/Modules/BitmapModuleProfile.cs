@@ -14,6 +14,7 @@ internal abstract class BitmapModuleProfile : ModuleProfile<BitmapModuleState>
     protected abstract int DeviceContextOffset { get; }
     protected abstract int SystemPointerOffset { get; }
     protected abstract int ModulePointerOffset { get; }
+    protected virtual bool SupplyDisplayMetrics => false;
     protected abstract ushort[] Controls { get; }
     public override int ServiceExitLimit => 4096;
     public override void ValidateOptions(PlaybackOptions options)
@@ -27,10 +28,8 @@ internal abstract class BitmapModuleProfile : ModuleProfile<BitmapModuleState>
         var records = StandardModuleRecords.Create(options, Controls);
         // AD_SYSTEM describes the desktop; AD_MODULE describes the drawing area.
         // Our single-surface host supplies the same dimensions to both records.
-        BinaryPrimitives.WriteInt16LittleEndian(records.System.AsSpan(AfterDarkHostContract.ScreenWidth), options.Width);
-        BinaryPrimitives.WriteInt16LittleEndian(records.System.AsSpan(AfterDarkHostContract.ScreenHeight), options.Height);
-        BinaryPrimitives.WriteUInt16LittleEndian(records.System.AsSpan(AfterDarkHostContract.PixelAspectX), 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(records.System.AsSpan(AfterDarkHostContract.PixelAspectY), 1);
+        StandardModuleRecords.SetScreenSizeAndAspect(records.System, options);
+        if (SupplyDisplayMetrics) StandardModuleRecords.SetDisplayMetrics(records.System);
         return records;
     }
     public override BitmapModuleState Observe(byte[] bytes)

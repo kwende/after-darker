@@ -81,4 +81,16 @@
   <Target Name="ConfigureTestAppHost" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
     <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\..\tools\configure-tutorial-apphost.ps1&quot; -ExecutablePath &quot;$(TargetDir)$(AssemblyName).exe&quot;" />
   </Target>
+  <ItemGroup Condition="'$(TestLocalFive)' != 'true'">
+    <Compile Remove="LocalFive/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TestLocalMountains)' != 'true'">
+    <Compile Remove="LocalMountains/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TestLocalPenrose)' != 'true'">
+    <Compile Remove="LocalPenrose/PenroseHeapTests.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TestLocalPenroseSoak)' != 'true'">
+    <Compile Remove="LocalPenrose/PenroseSoakTests.cs" />
+  </ItemGroup>
 </Project>

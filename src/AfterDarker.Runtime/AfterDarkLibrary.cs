@@ -31,7 +31,8 @@ public static class AfterDarkLibrary
             {
                 stop.ThrowIfCancellationRequested();
                 if (++visited > 10000) { diagnostics.Add("Stopped after 10,000 files; choose a smaller collection folder."); break; }
-                if (!Path.GetExtension(path).Equals(".ad", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Path.GetExtension(path).Equals(".ad", StringComparison.OrdinalIgnoreCase) &&
+                    !Path.GetFileName(path).Equals("ADW30.EXE", StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {
                     byte[] bytes = ReadBounded(path);

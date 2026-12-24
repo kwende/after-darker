@@ -4,6 +4,7 @@ namespace AfterDarker.Runtime;
 /// <remarks>Weavy motion, eleven segments, ten worms, sound off. See docs/research/bitmap-module-family.md.</remarks>
 internal sealed class CanOfWormsProfile : BitmapModuleProfile
 {
+    public override int InstructionLimit => 500_000;
     public override string Name => "Can of Worms";
     public override string Sha256 => SupportedModules.CanOfWormsSha256;
     protected override int CompatibilityOffset => 0x26;

@@ -4,6 +4,7 @@ namespace AfterDarker.Runtime;
 /// <remarks>Tetrahedron, size 55, speed 50, colored and shaded faces. See docs/research/bitmap-module-family.md.</remarks>
 internal sealed class GeoBounceProfile : BitmapModuleProfile
 {
+    public override int InstructionLimit => 500_000;
     public override string Name => "GeoBounce";
     public override string Sha256 => SupportedModules.GeoBounceSha256;
     protected override int CompatibilityOffset => 0x55A;

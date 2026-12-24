@@ -13,6 +13,7 @@ internal sealed class StainedGlassProfile : ModuleProfile<StainedGlassState>
     private const int ComplexityOffset = 0x4B0, DuplicationOffset = 0x4B2, ColorOffset = 0x4B4;
     private const ushort Complexity = 10, Duplication = 100, Color = 100;
 
+    public override int InstructionLimit => 2_000_000;
     public override string Name => "Stained Glass";
     public override string Sha256 => SupportedModules.StainedGlassSha256;
     // A single pattern step may issue many rectangle helpers and blits. Keep a

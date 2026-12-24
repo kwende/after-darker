@@ -14,6 +14,7 @@ internal sealed class ZotProfile : ModuleProfile<ZotState>
     private const int MainCountOffset = 0x364, ForkCountOffset = 0x366;
     private const int SystemPointerOffset = 0x3DC, ModulePointerOffset = 0x3E2;
 
+    public override int InstructionLimit => 2_000_000;
     public override string Name => "Zot!";
     public override string Sha256 => SupportedModules.ZotSha256;
     public override bool AllowLocalHeapGrowth => true;

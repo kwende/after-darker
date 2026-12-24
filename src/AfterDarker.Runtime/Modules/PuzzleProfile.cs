@@ -4,6 +4,7 @@ namespace AfterDarker.Runtime;
 /// <remarks>Global offsets come from the exact artifact's S1 dispatcher. See docs/research/puzzle-execution.md.</remarks>
 internal sealed class PuzzleProfile : BitmapModuleProfile
 {
+    public override int InstructionLimit => 500_000;
     public override string Name => "Puzzle";
     public override string Sha256 => SupportedModules.PuzzleSha256;
     protected override int CompatibilityOffset => 0x22;
@@ -14,7 +15,9 @@ internal sealed class PuzzleProfile : BitmapModuleProfile
     protected override ushort[] Controls => [0, 0, 0, 0];
 
     /// <summary>Provide a visible, generated image to scramble; this replaces a captured desktop, not the animation.</summary>
-    public override byte[] CreateInitialPixels(PlaybackOptions options)
+    public override byte[] CreateInitialPixels(PlaybackOptions options) => GeneratedDesktop(options);
+
+    internal static byte[] GeneratedDesktop(PlaybackOptions options)
     {
         byte[] pixels = new byte[options.Width * options.Height * 3];
         for (int row = 0; row < options.Height; row++)

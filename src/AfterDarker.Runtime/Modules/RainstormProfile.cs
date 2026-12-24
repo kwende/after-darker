@@ -22,6 +22,7 @@ internal sealed class RainstormProfile : ModuleProfile<RainstormState>
     private const int StrengthOffset = 0x3B0, WindOffset = 0x3B4, LightningCountdownOffset = 0x3AC;
     private const int SystemPointerOffset = 0x3A8, ModulePointerOffset = 0x9F6;
 
+    public override int InstructionLimit => 200_000;
     public override string Name => "Rainstorm";
     public override string Sha256 => SupportedModules.RainstormSha256;
     // 52 drops can each issue geometry, drawing and pen-lifetime calls in one frame.

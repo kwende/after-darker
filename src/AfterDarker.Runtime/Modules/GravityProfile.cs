@@ -25,6 +25,7 @@ internal sealed class GravityProfile : ModuleProfile<GravityState>
     private const int BallColorOffset = 0, BallXOffset = 4, BallYOffset = 6;
     private const int InstanceHandleOffset = 0x4CC;
     private const int ModulePointerOffset = 0x4D0;
+    public override int InstructionLimit => 200_000;
     public override string Name => "Gravity";
     public override string Sha256 => SupportedModules.GravitySha256;
     public override int ServiceExitLimit => 512;

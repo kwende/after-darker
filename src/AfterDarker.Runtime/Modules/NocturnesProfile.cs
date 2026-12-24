@@ -4,6 +4,7 @@ namespace AfterDarker.Runtime;
 /// <remarks>Colored eyes with moderate density. Unused template controls stay zero. See docs/research/bitmap-module-family.md.</remarks>
 internal sealed class NocturnesProfile : BitmapModuleProfile
 {
+    public override int InstructionLimit => 500_000;
     public override string Name => "Nocturnes";
     public override string Sha256 => SupportedModules.NocturnesSha256;
     protected override int CompatibilityOffset => 0x4E;

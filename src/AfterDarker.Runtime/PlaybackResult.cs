@@ -20,6 +20,14 @@ public sealed record PlaybackPhase(string Name, ushort StoredAx, SegmentedGuest.
 public sealed record PlaybackResult(string ModuleName, IReadOnlyList<PlaybackPhase> Phases, long Instructions,
     int OutstandingLocks, int RetainedCalls, int LivePens, int PeakPens, IReadOnlyDictionary<string, long> ImportCalls)
 {
+    /// <summary>DLLs export WEP. The embedded Starry Night dispatcher has CLOSE only.</summary>
+    public bool RequiresWep { get; init; } = true;
+
+    /// <summary>Verify the actual final call sequence without inventing an EXE exit code.</summary>
+    public bool HasShutdownEvidence => RequiresWep
+        ? Phases is [.., { Name: "CLOSE" }, { Name: "WEP", StoredAx: 1 }]
+        : Phases is [.., { Name: "CLOSE" }];
+
     /// <summary>Owned clipping-region handles remaining; copied DC clips are excluded.</summary>
     public int LiveRegions { get; init; }
     /// <summary>Maximum simultaneous owned clipping regions.</summary>
@@ -40,6 +48,8 @@ public sealed record PlaybackResult(string ModuleName, IReadOnlyList<PlaybackPha
     public int BitmapBytes { get; init; }
     /// <summary>Detached local-heap ownership, including remaining allocations and locks at shutdown.</summary>
     public LocalHeapSnapshot? LocalHeap { get; init; }
+    /// <summary>Per-session global allocation counters, excluding host registrations.</summary>
+    public GlobalHeapSnapshot GlobalHeap { get; init; }
     /// <summary>Reached image checkpoints inside DRAWFRAME; zero for profiles that present only after return.</summary>
     public long IntermediateFrames { get; init; }
 }

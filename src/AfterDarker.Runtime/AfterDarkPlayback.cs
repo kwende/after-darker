@@ -10,10 +10,14 @@ public static class AfterDarkPlayback
     /// <param name="stop">Cancellation observed between bounded guest calls, allowing orderly cleanup.</param>
     /// <remarks>See docs/wpf-player.md for ownership and docs/mondrian-session.md for cleanup rules.</remarks>
     public static Task<PlaybackResult> RunAsync(byte[] file, PlaybackOptions options,
-        LatestFrameMailbox frames, CancellationToken stop) => Task.Run(async () =>
+        LatestFrameMailbox frames, CancellationToken stop) => RunAsync(file, options, frames, stop, DiagnosticOptions.Recent);
+
+    internal static Task<PlaybackResult> RunAsync(byte[] file, PlaybackOptions options,
+        LatestFrameMailbox frames, CancellationToken stop, DiagnosticOptions diagnostics,
+        SessionTiming? timing = null) => Task.Run(async () =>
     {
         stop.ThrowIfCancellationRequested();
-        using var session = SupportedModules.Open(file, options, timing: SessionTiming.Live());
+        using var session = SupportedModules.Open(file, options, timing: timing ?? SessionTiming.Live(), diagnostics: diagnostics);
         session.Initialize();
         session.Blank();
         byte[] previousFrame = new byte[session.PixelByteCount];
@@ -28,7 +32,7 @@ public static class AfterDarkPlayback
             // We are outside the native hook, on the guest's one worker. Copy to
             // the mailbox, then give the UI time to present this transient image.
             // Stop wakes this short wait, but never interrupts the guest stack:
-            // the current DRAWFRAME must still finish before CLOSE/WEP.
+            // the current DRAWFRAME must still finish before guest cleanup.
             long currentDraw = drawCalls == long.MaxValue ? long.MaxValue : drawCalls + 1;
             if (stop.IsCancellationRequested || !PublishChanged(pixels, currentDraw, isIntermediate: true)) return;
             stop.WaitHandle.WaitOne(minimumDisplayTime);
@@ -50,7 +54,7 @@ public static class AfterDarkPlayback
             // Expected host stop: the guest is between completed calls and can run cleanup.
         }
         // Cancellation belongs to the host loop/pacer. We deliberately let an
-        // active bounded guest call return, so SS:SP is safe for CLOSE and WEP.
+        // active bounded guest call return, so SS:SP is safe for CLOSE and any DLL exit.
         // An execution failure bypasses this code; using still releases Unicorn.
         // Cleanup ignores the already-cancelled pacing token and has its own
         // per-invocation instruction/service/time budgets.

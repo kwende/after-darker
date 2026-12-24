@@ -61,7 +61,7 @@ public partial class MainWindow : Window
 
     private async void Browse_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "After Dark module (*.ad)|*.ad|All files (*.*)|*.*", Title = "Load After Dark module" };
+        var dialog = new OpenFileDialog { Filter = "After Dark module (*.ad, ADW30.EXE)|*.ad;ADW30.EXE|All files (*.*)|*.*", Title = "Load After Dark module" };
         if (dialog.ShowDialog(this) != true) return;
         try { await LoadModuleAsync(dialog.FileName); }
         catch (Exception error) { MessageBox.Show(this, error.Message, "Unable to load AD file", MessageBoxButton.OK, MessageBoxImage.Information); }
@@ -87,7 +87,7 @@ public partial class MainWindow : Window
         try
         {
             lastResult = await running;
-            Status.Text = $"Stopped. {latest?.ChangedFrames ?? 0:N0} image changes; CLOSE / WEP returned; native guest released.";
+            Status.Text = $"Stopped. {latest?.ChangedFrames ?? 0:N0} image changes; Guest shutdown completed; native guest released.";
         }
         catch (OperationCanceledException) { Status.Text = "Stopped."; }
         catch (Exception error)
@@ -125,6 +125,7 @@ public partial class MainWindow : Window
             "Stained Glass" => "Stained Glass uses Complexity 10, Duplication 100 and Color 100 in this version.",
             "Puzzle" => "Puzzle uses small tiles, slow motion, no inversion and unavailable audio, on a generated color pattern.",
             "Gravity" => "Gravity uses four colored balls, size 20 and Clear Screen, with audio unavailable.",
+            "Mountains" => "Mountains uses Earth, complexity 3 and zoom 50. The module sets the pause between landscapes.",
             "Can of Worms" => "Can of Worms uses ten colored worms with eleven segments on a white starting image.",
             "GeoBounce" => "GeoBounce uses a colored, shaded tetrahedron, size 55 and speed 50.",
             "Nocturnes" => "Nocturnes uses colored eyes and density 50, with audio unavailable.",
@@ -180,7 +181,7 @@ public partial class MainWindow : Window
         try
         {
             lastResult = await task;
-            Status.Text = "Stopped. CLOSE / WEP returned; native guest released.";
+            Status.Text = "Stopped. Guest shutdown completed; native guest released.";
         }
         catch { /* StartAsync displays the error. Closing must still release the window. */ }
     }
@@ -204,7 +205,7 @@ public partial class MainWindow : Window
     private void SetBusy(bool busy)
     {
         ModulePath.IsEnabled = BrowseButton.IsEnabled = RunButton.IsEnabled = !busy && !loading && !closing;
-        Speed.IsEnabled = !busy && !loading && !closing && selectedModuleName is not ("Rainstorm" or "Fade Away" or "Lasers" or "Magic" or "String Theory" or "Zot!" or "Hard Rain" or "Shapes" or "Spheres" or "Stained Glass" or "Gravity" or "Can of Worms" or "GeoBounce" or "Nocturnes" or "Punch Out" or "Puzzle");
+        Speed.IsEnabled = !busy && !loading && !closing && selectedModuleName is not ("Rainstorm" or "Fade Away" or "Lasers" or "Magic" or "String Theory" or "Zot!" or "Hard Rain" or "Shapes" or "Spheres" or "Stained Glass" or "Gravity" or "Can of Worms" or "GeoBounce" or "Nocturnes" or "Punch Out" or "Puzzle" or "Mountains");
         StopButton.IsEnabled = busy;
     }
     private async void OnClosing(object? sender, CancelEventArgs e)
@@ -365,11 +366,10 @@ public partial class MainWindow : Window
         {
             if (runError is not null) throw new InvalidOperationException("Playback failed during shutdown.", runError);
             var result = completed ?? lastResult;
-            if (result is null || result.Phases.Count < 2 || result.Phases[^2].Name != "CLOSE" ||
-                result.Phases[^1].Name != "WEP" || result.Phases[^1].StoredAx != 1 || result.OutstandingLocks != 0 || result.LivePens != 0 || result.LiveBrushes != 0 ||
+            if (result is null || !result.HasShutdownEvidence || result.OutstandingLocks != 0 || result.LivePens != 0 || result.LiveBrushes != 0 ||
                 result.LiveBitmaps != 0 || result.LiveMemoryDcs != 0 || result.BitmapBytes != 0 || result.LiveRegions != 0 ||
                 result.LocalHeap?.Allocations.Count > 0 || result.LocalHeap?.OutstandingLocks > 0)
-                throw new InvalidOperationException("Original guest shutdown did not complete with WEP success and balanced locks.");
+                throw new InvalidOperationException("Original guest shutdown did not complete with the expected calls and balanced locks.");
         }
     }
 }

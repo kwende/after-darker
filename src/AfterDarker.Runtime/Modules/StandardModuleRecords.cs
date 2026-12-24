@@ -27,6 +27,24 @@ internal static class StandardModuleRecords
         return (system, module);
     }
 
+    /// <summary>Report the full guest surface as the desktop with square pixels.</summary>
+    internal static void SetScreenSizeAndAspect(byte[] system, PlaybackOptions options)
+    {
+        WriteWord(system, AfterDarkHostContract.ScreenWidth, (ushort)options.Width);
+        WriteWord(system, AfterDarkHostContract.ScreenHeight, (ushort)options.Height);
+        WriteWord(system, AfterDarkHostContract.PixelAspectX, 1);
+        WriteWord(system, AfterDarkHostContract.PixelAspectY, 1);
+    }
+
+    /// <summary>Set the additional host words and 96 DPI exercised in the candidate runs.</summary>
+    internal static void SetDisplayMetrics(byte[] system)
+    {
+        WriteWord(system, 0, 2);
+        WriteWord(system, 2, 3);
+        WriteWord(system, 0x10, 96);
+        WriteWord(system, 0x12, 96);
+    }
+
     private static void WriteWord(byte[] bytes, int offset, ushort value) =>
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(offset), value);
 }

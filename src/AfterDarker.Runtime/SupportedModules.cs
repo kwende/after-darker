@@ -6,6 +6,21 @@ namespace AfterDarker.Runtime;
 /// <summary>Verified artifact identities, not file names or a claim of general AD compatibility.</summary>
 public static class SupportedModules
 {
+    /// <summary>AD20 MOUNTAIN.AD, also found as Mountains.ad.</summary>
+    public const string MountainsSha256 = "601D1799169530D319A625B40A18DFA7633B00E27518BB0B3DDDE02E1C44DC86";
+    /// <summary>AD20 Penrose, original color tiles and the full drawing area.</summary>
+    public const string PenroseSha256 = "42C32067DA430B3D4C68B99F196267173AE9E7571A4D8400CF06A2673799093A";
+    /// <summary>Verified Wrap Around revision.</summary>
+    public const string WrapAroundSha256 = "5BE395E7C04CA464076380951F2B6784AA1F1E18575E62E2C71BB586DF9F1B7A";
+    /// <summary>Verified Rose revision.</summary>
+    public const string RoseSha256 = "D880905B9968C29E26E3C28366E018FE1BE2C2A2FB3235EF2DA8130CCB704153";
+    /// <summary>Verified Down the Drain revision.</summary>
+    public const string DownTheDrainSha256 = "63891148DA31989B27352A8C9ABC2788E776FC378E858E63340BC6B7CD79237B";
+    /// <summary>Verified Warp revision.</summary>
+    public const string WarpSha256 = "EF06487ABA54ED687771E3E151B8DDEC2F93E6A7C7BFBD91B4C68C10351E8AC7";
+    /// <summary>Verified Starry Night revision.</summary>
+    public const string StarryNightSha256 = "B3881912392A4A9324945AB7D82C17D306ED65D650FDED5638EB9FAF16DB2D18";
+
     /// <summary>Exact AD30 Spheres artifact verified with fixed color and periodic-clear controls.</summary>
     public const string SpheresSha256 = "E9F416BB9DE55020522C77FF45C4D2DD22F6DD80C96C52FE0EABE400859A453F";
     /// <summary>Exact AD30 Puzzle artifact verified through hand rolled ScrollDC.</summary>
@@ -53,9 +68,16 @@ public static class SupportedModules
         new("zot", "Zot!", ZotSha256),
         new("hard-rain", "Hard Rain", HardRainSha256),
         new("shapes", "Shapes", ShapesSha256),
+        new("wrap-around", "Wrap Around", WrapAroundSha256),
+        new("rose", "Rose", RoseSha256),
+        new("down-the-drain", "Down the Drain", DownTheDrainSha256),
+        new("warp", "Warp", WarpSha256),
+        new("starry-night", "Starry Night", StarryNightSha256),
         new("spheres", "Spheres", SpheresSha256),
         new("stained-glass", "Stained Glass", StainedGlassSha256),
         new("gravity", "Gravity", GravitySha256),
+        new("penrose", "Penrose", PenroseSha256),
+        new("mountains", "Mountains", MountainsSha256),
         new("puzzle", "Puzzle", PuzzleSha256),
         new("can-of-worms", "Can of Worms", CanOfWormsSha256),
         new("geobounce", "GeoBounce", GeoBounceSha256),
@@ -77,43 +99,55 @@ public static class SupportedModules
         DiagnosticOptions? diagnostics = null, TextWriter? output = null) => Identify(file) switch
         {
             "Mondrian" => new MondrianSession(file, options.ForMondrian(), timing: timing, diagnostics: diagnostics, output: output),
-            // One Spiral DRAWFRAME executes up to 30 drawing iterations, each with
-            // eight line operations plus pen changes and integer math helpers.
             "Spiral Gyra" => new AfterDarkSession<SpiralGyraState>(file, new SpiralGyraProfile(), options,
-                instructionLimit: 200_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             "Rainstorm" => new AfterDarkSession<RainstormState>(file, new RainstormProfile(), options,
-                instructionLimit: 200_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             "Fade Away" => new AfterDarkSession<FadeAwayState>(file, new FadeAwayProfile(), options,
                 timing: timing, diagnostics: diagnostics, output: output),
             "Lasers" => new AfterDarkSession<LasersState>(file, new LasersProfile(), options,
-                instructionLimit: 200_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             "Magic" => new AfterDarkSession<MagicState>(file, new MagicProfile(), options,
                 timing: timing, diagnostics: diagnostics, output: output),
             "String Theory" => new AfterDarkSession<StringTheoryState>(file, new StringTheoryProfile(), options,
-                instructionLimit: 200_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             "Zot!" => new AfterDarkSession<ZotState>(file, new ZotProfile(), options,
-                instructionLimit: 2_000_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             "Hard Rain" => new AfterDarkSession<HardRainState>(file, new HardRainProfile(), options,
                 timing: timing, diagnostics: diagnostics, output: output),
             "Shapes" => new AfterDarkSession<ShapesState>(file, new ShapesProfile(), options,
                 timing: timing, diagnostics: diagnostics, output: output),
+            "Wrap Around" => new AfterDarkSession<BitmapModuleState>(file, new WrapAroundProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output),
+            "Rose" => new AfterDarkSession<BitmapModuleState>(file, new RoseProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output),
+            "Down the Drain" => new AfterDarkSession<BitmapModuleState>(file, new DownTheDrainProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output),
+            "Warp" => new AfterDarkSession<BitmapModuleState>(file, new WarpProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output),
+            "Starry Night" => new AfterDarkSession<StarryNightState>(file, new StarryNightProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output),
             "Spheres" => new AfterDarkSession<SpheresState>(file, new SpheresProfile(), options,
                 timing: timing, diagnostics: diagnostics, output: output),
             "Stained Glass" => new AfterDarkSession<StainedGlassState>(file, new StainedGlassProfile(), options,
-                instructionLimit: 2_000_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
+            "Penrose" => new AfterDarkSession<BitmapModuleState>(file, new PenroseProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output),
+            "Mountains" => new AfterDarkSession<BitmapModuleState>(file, new MountainsProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output),
             "Puzzle" => new AfterDarkSession<BitmapModuleState>(file, new PuzzleProfile(), options,
-                instructionLimit: 500_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             "Gravity" => new AfterDarkSession<GravityState>(file, new GravityProfile(), options,
-                instructionLimit: 200_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
 
             "Can of Worms" => new AfterDarkSession<BitmapModuleState>(file, new CanOfWormsProfile(), options,
-                instructionLimit: 500_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             "GeoBounce" => new AfterDarkSession<BitmapModuleState>(file, new GeoBounceProfile(), options,
-                instructionLimit: 500_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             "Nocturnes" => new AfterDarkSession<BitmapModuleState>(file, new NocturnesProfile(), options,
-                instructionLimit: 500_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             "Punch Out" => new AfterDarkSession<BitmapModuleState>(file, new PunchOutProfile(), options,
-                instructionLimit: 500_000, timing: timing, diagnostics: diagnostics, output: output),
+                timing: timing, diagnostics: diagnostics, output: output),
             _ => throw new InvalidOperationException()
         };
 }

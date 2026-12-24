@@ -5,6 +5,8 @@ public sealed record DiagnosticOptions(int? HistoryCapacity = 256)
 {
     public static DiagnosticOptions Recent { get; } = new();
     public static DiagnosticOptions Full { get; } = new(HistoryCapacity: null);
+    /// <summary>Observe an import on the owning worker, after dispatch and before resuming the caller.</summary>
+    internal Action<Win16CallTrace>? ImportCompleted { get; init; }
     public void Validate()
     {
         if (HistoryCapacity is < 0 or > 100_000)
