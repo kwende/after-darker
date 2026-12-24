@@ -243,7 +243,7 @@ public sealed class ModuleReadinessProbe
                     Name = name, registers.Ax, Instructions = guest.Instructions, surface.Revision,
                     Locks = api.State.Blocks.OutstandingLocks, drawing.LivePenCount, drawing.LiveBrushCount,
                     drawing.LiveBitmapCount, drawing.LiveMemoryDcCount, drawing.LiveRegionCount,
-                    LocalHeap = api.State.LocalHeap?.Snapshot()
+                    LocalHeap = api.State.LocalHeap?.Snapshot(), GlobalHeap = api.State.Blocks.HeapSnapshot()
                 });
                 report["PixelHash"] = Convert.ToHexString(SHA256.HashData(surface.CopyRgb()));
                 Save();
@@ -295,7 +295,7 @@ public sealed class ModuleReadinessProbe
             if (RunPhase("WEP", wep) != 1) throw new InvalidOperationException("WEP did not return success.");
             if (api.State.Blocks.OutstandingLocks != 0 || drawing.LivePenCount != 0 || drawing.LiveBrushCount != 0 ||
                 drawing.LiveBitmapCount != 0 || drawing.LiveMemoryDcCount != 0 || drawing.LiveRegionCount != 0 ||
-                api.State.LocalHeap?.Snapshot().Allocations.Count > 0)
+                api.State.LocalHeap?.Snapshot().Allocations.Count > 0 || api.State.Blocks.HeapSnapshot().LiveBlocks != 0)
                 throw new InvalidOperationException("Guest-owned objects or locks remain after shutdown.");
             report["Outcome"] = "Diagnostic records completed bounded drawing and shutdown; profile validation still required";
         }

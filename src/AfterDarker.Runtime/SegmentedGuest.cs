@@ -13,13 +13,16 @@ namespace AfterDarker.Runtime;
 /// No After Dark fields or Windows handlers live here. Read RunUntil to see the
 /// stop -> managed dispatch -> resume loop; neither kind of hook runs a service.
 /// </summary>
-public sealed partial class SegmentedGuest : IGuestMemory16, IDisposable
+public sealed partial class SegmentedGuest : IGuestMemory16, IGuestSegmentPool, IDisposable
 {
+    /// <summary>Static code/data/host mappings. The fixed-size GDT also reserves a separate data segment pool.</summary>
     public const int PageBytes = 0x1000, DescriptorBytes = 8, MaximumSegments = 32;
+    /// <summary>Absolute guard for profile limits and explicit diagnostic overrides.</summary>
+    public const int MaximumInstructionLimit = 8_000_000;
     private const uint GdtBase = 0x300000;
     private readonly Unicorn engine;
     private readonly Dictionary<ushort, Region> regions = [];
-    private readonly byte[] gdt = new byte[(MaximumSegments + 1) * DescriptorBytes];
+    private readonly byte[] gdt = new byte[(MaximumSegments + DataSlotCount + 1) * DescriptorBytes];
     private readonly TextWriter output;
     private readonly bool trace;
     private readonly int instructionLimit;
@@ -51,7 +54,7 @@ public sealed partial class SegmentedGuest : IGuestMemory16, IDisposable
     public SegmentedGuest(TextWriter? output = null, bool trace = false, int instructionLimit = 50_000,
         DiagnosticOptions? diagnostics = null, TimeSpan? nativeSliceTimeout = null)
     {
-        if (instructionLimit is < 1 or > 2_000_000) throw new ArgumentOutOfRangeException(nameof(instructionLimit));
+        if (instructionLimit is < 1 or > MaximumInstructionLimit) throw new ArgumentOutOfRangeException(nameof(instructionLimit));
         TimeSpan sliceTimeout = nativeSliceTimeout ?? TimeSpan.FromSeconds(1);
         if (sliceTimeout < TimeSpan.FromMilliseconds(1) || sliceTimeout > TimeSpan.FromSeconds(3))
             throw new ArgumentOutOfRangeException(nameof(nativeSliceTimeout));
@@ -66,11 +69,15 @@ public sealed partial class SegmentedGuest : IGuestMemory16, IDisposable
     /// <summary>Map a segment, copy its prepared bytes, and record a 16-bit descriptor before installation.</summary>
     public void Map(ushort selector, uint linearBase, byte[] bytes, bool code)
     {
-        if (installed) throw new InvalidOperationException("Map all segments before installing descriptors.");
+        if (installed) throw new InvalidOperationException("Map static segments before installing descriptors.");
         if (selector == 0 || selector % DescriptorBytes != 0 || selector / DescriptorBytes > MaximumSegments ||
             bytes.Length is < 1 or > 65536 || linearBase % PageBytes != 0)
             throw new ArgumentException("Invalid guest segment placement.");
-        int mappedBytes = (bytes.Length + PageBytes - 1) & ~(PageBytes - 1);
+        int mappedBytes = PageSpan(bytes.Length);
+        long end = (long)linearBase + mappedBytes;
+        if (end > (1L << 32) || (linearBase < GdtBase + PageSpan(gdt.Length) && end > GdtBase) ||
+            (linearBase < DataArenaEnd && end > DataArenaBase))
+            throw new ArgumentException("Static mapping overlaps a reserved range or exceeds the guest address space.");
         engine.MemMap(linearBase, mappedBytes, code ? Common.UC_PROT_READ | Common.UC_PROT_EXEC
             : Common.UC_PROT_READ | Common.UC_PROT_WRITE);
         engine.MemWrite(linearBase, bytes);
@@ -83,7 +90,7 @@ public sealed partial class SegmentedGuest : IGuestMemory16, IDisposable
     {
         if (installed) throw new InvalidOperationException("Descriptors already installed.");
         gatewaySelector = gateway;
-        engine.MemMap(GdtBase, PageBytes, Common.UC_PROT_READ | Common.UC_PROT_WRITE);
+        engine.MemMap(GdtBase, PageSpan(gdt.Length), Common.UC_PROT_READ | Common.UC_PROT_WRITE);
         engine.MemWrite(GdtBase, gdt);
         // GDTR describes the TABLE, while each eight-byte descriptor describes
         // one segment. D/B=0 in those descriptors selects 16-bit code/stack use.
@@ -103,6 +110,7 @@ public sealed partial class SegmentedGuest : IGuestMemory16, IDisposable
         };
         engine.AddCodeHook(codeHook, 1, 0);
         engine.AddInterruptHook(interruptHook);
+        InstallDataBoundsChecks();
         installed = true;
     }
 
@@ -113,22 +121,32 @@ public sealed partial class SegmentedGuest : IGuestMemory16, IDisposable
         try
         {
             if (Instructions < long.MaxValue) Instructions++;
-            if (++phaseInstructions > instructionLimit) throw new InvalidOperationException("Instruction budget exhausted.");
-            CpuState state = Snapshot();
-            if (state.Cs == gatewaySelector)
+            if (++phaseInstructions > instructionLimit)
+                throw new InvalidOperationException($"Instruction budget exhausted. Limit {instructionLimit} per invocation.");
+            ushort cs = ReadWordRegister(X86.UC_X86_REG_CS);
+            if (cs == gatewaySelector)
             {
                 gatewayReached = true;
                 engine.EmuStop(); // Stop BEFORE fetching a gateway's UD2 guard.
                 return;
             }
-            RequireCode(state.Pc, size);
-            if (Translate(state.Pc, size) != address) throw new InvalidOperationException("CS:IP disagrees with hook address.");
-            byte[] instruction = Read(state.Pc, size);
+            var pc = new FarPointer16(cs, ReadWordRegister(X86.UC_X86_REG_EIP));
+            RequireCode(pc, size);
+            if (Translate(pc, size) != address) throw new InvalidOperationException("CS:IP disagrees with hook address.");
+            // The common path needs only CS:IP. Avoid copying all registers and reading
+            // instruction bytes millions of times during a single geometry-building call.
+            beforeSoftwareInterrupt = null;
+            if (!trace && size != 2) return;
+            byte[] instruction = Read(pc, size);
             // For this boundary, only an explicit INT imm8 can be serviced.
             // A CPU fault reporting interrupt 13 is not a DOS API request.
-            beforeSoftwareInterrupt = instruction.Length == 2 && instruction[0] == 0xCD ? state : null;
-            if (trace) this.output.WriteLine($"  {Phase} {state.Pc} {Convert.ToHexString(instruction),-14} " +
-                $"AX={state.Ax:X4} DS={state.Ds:X4} SS:SP={state.Ss:X4}:{state.Sp:X4}");
+            if (instruction.Length == 2 && instruction[0] == 0xCD) beforeSoftwareInterrupt = Snapshot();
+            if (trace)
+            {
+                var state = beforeSoftwareInterrupt ?? Snapshot();
+                output.WriteLine($"  {Phase} {state.Pc} {Convert.ToHexString(instruction),-14} " +
+                    $"AX={state.Ax:X4} DS={state.Ds:X4} SS:SP={state.Ss:X4}:{state.Sp:X4}");
+            }
         }
         catch (Exception error)
         {

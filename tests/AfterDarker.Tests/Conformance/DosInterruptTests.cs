@@ -25,7 +25,7 @@ public sealed class DosInterruptTests
         guest.RunUntil("explicit", new(8, 0), new(8, 2200), 4096);
         Assert.AreEqual(1100, dispatched);
         Assert.Throws<ArgumentOutOfRangeException>(() => guest.RunUntil("too large", new(8, 0), new(8, 2200), 4097));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SegmentedGuest(instructionLimit: 2_000_001));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SegmentedGuest(instructionLimit: SegmentedGuest.MaximumInstructionLimit + 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new SegmentedGuest(nativeSliceTimeout: TimeSpan.FromSeconds(4)));
     }
 
