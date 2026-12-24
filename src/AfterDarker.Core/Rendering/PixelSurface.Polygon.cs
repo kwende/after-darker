@@ -5,11 +5,16 @@ namespace AfterDarker.Core.Rendering;
 
 public sealed partial class PixelSurface
 {
-    /// <summary>Fill a closed polygon using alternate crossing pairs, then cover its cosmetic outline.</summary>
+    /// <summary>Fill a closed polygon using the default alternate coverage, then cover its cosmetic outline.</summary>
+    public int Polygon(IReadOnlyList<Point16> points, uint? penColor, uint? brushColor,
+        RasterMix mix = RasterMix.CopyPen, Point16 origin = default) =>
+        Polygon(points, penColor, brushColor, mix, origin, winding: false);
+
+    /// <summary>Apply the calling DC's fill rule to the same outline and brush coverage.</summary>
     /// <remarks>Coverage is collected first so XOR and other ROP2 modes touch each pixel only once.
     /// Integer scanlines and the existing line raster define our software edge policy; see bitmap-module-family.md.</remarks>
-    public int Polygon(IReadOnlyList<Point16> points, uint? penColor, uint? brushColor,
-        RasterMix mix = RasterMix.CopyPen, Point16 origin = default)
+    internal int Polygon(IReadOnlyList<Point16> points, uint? penColor, uint? brushColor,
+        RasterMix mix, Point16 origin, bool winding)
     {
         if (points.Count is < 2 or > 256) throw new ArgumentOutOfRangeException(nameof(points));
         byte[] coverage = ArrayPool<byte>.Shared.Rent(Width * Height);
@@ -18,24 +23,14 @@ public sealed partial class PixelSurface
         {
             if (brushColor is not null)
             {
-                double[] crossings = new double[points.Count];
+                var scan = new PolygonScanlines(points, winding);
                 for (int row = 0; row < Height; row++)
                 {
-                    int crossingCount = 0, logicalY = row + origin.Y;
-                    for (int edge = 0; edge < points.Count; edge++)
+                    foreach (var run in scan.Row(row + origin.Y))
                     {
-                        Point16 first = points[edge], second = points[(edge + 1) % points.Count];
-                        // Half-open vertical edges count each shared vertex once.
-                        if (logicalY < Math.Min(first.Y, second.Y) || logicalY >= Math.Max(first.Y, second.Y)) continue;
-                        crossings[crossingCount++] = first.X - origin.X +
-                            (double)(logicalY - first.Y) * (second.X - first.X) / (second.Y - first.Y);
-                    }
-                    Array.Sort(crossings, 0, crossingCount);
-                    for (int crossing = 0; crossing + 1 < crossingCount; crossing += 2)
-                    {
-                        int left = Math.Clamp((int)Math.Ceiling(crossings[crossing]), 0, Width);
-                        int right = Math.Clamp((int)Math.Ceiling(crossings[crossing + 1]), 0, Width);
-                        for (int column = left; column < right; column++) coverage[row * Width + column] = 1;
+                        int left = Math.Clamp(run.Left - origin.X, 0, Width);
+                        int right = Math.Clamp(run.Right - origin.X, 0, Width);
+                        coverage.AsSpan(row * Width + left, right - left).Fill(1);
                     }
                 }
             }

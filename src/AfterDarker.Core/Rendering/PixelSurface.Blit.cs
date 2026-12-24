@@ -11,7 +11,7 @@ public sealed partial class PixelSurface
         int sourceX, int sourceY, BitmapRasterOperation operation = BitmapRasterOperation.SourceCopy, uint brushColor = 0,
         uint? monochromeZero = null, uint monochromeOne = 0xFFFFFF)
     {
-        if (operation is not (BitmapRasterOperation.SourceCopy or BitmapRasterOperation.SourceAnd or BitmapRasterOperation.SourcePaint or BitmapRasterOperation.BrushThroughSourceMask))
+        if (operation is not (BitmapRasterOperation.SourceCopy or BitmapRasterOperation.SourceAnd or BitmapRasterOperation.SourceInvert or BitmapRasterOperation.SourcePaint or BitmapRasterOperation.BrushThroughSourceMask))
             throw new NotSupportedException($"Unsupported bitmap raster operation {(uint)operation:X8}.");
         if (width < 0 || height < 0) throw new NotSupportedException("Negative BitBlt extents are not supported.");
         // Bound work by actual destination pixels, not the caller's requested extents.
@@ -41,6 +41,7 @@ public sealed partial class PixelSurface
                     {
                         BitmapRasterOperation.SourceCopy => color,
                         BitmapRasterOperation.SourceAnd => color & destinationColor,
+                        BitmapRasterOperation.SourceInvert => color ^ destinationColor,
                         BitmapRasterOperation.SourcePaint => color | destinationColor,
                         // The source is a per-bit mask; zero preserves old pixels,
                         // one paints the DC's brush. This is ROP3, independent of ROP2.
