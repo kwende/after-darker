@@ -84,7 +84,10 @@ floating-point state isolation and a calculation across an import and resume.
   S5 therefore holds both data and the stack, with SP=F000h above the
   reserved heap and room for the declared stack. The host supplies its
   instance selector at 0560h and the offset constants AHSHIFT=3, AHINCR=8
-  and WINFLAGS=0412h. The latter selects the supported DOS clock path.
+  and WINFLAGS=0412h. This profile retains the supported DOS clock path.
+  The December 24 [GetWinFlags check](ad-rsrc-investigation.md#windows-flags-and-the-next-load-request)
+  found that 0413h instead reaches unsupported KERNEL #102 (DOS3Call)
+  during INITIALIZE. Both forms of the flags use the profile's 0412h.
   The original desktop entry point never runs. Unreached application imports
   trap by name. The guest loads bitmap 206 and receives a BITMAP16 describing
   the guest bitmap with a null bits pointer. SRCINVERT applies source XOR

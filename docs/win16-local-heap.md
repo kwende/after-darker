@@ -158,7 +158,7 @@ exhaustion returns zero even when a caller would prefer a larger block.
 
 | Import | Pascal argument bytes | Return implemented here |
 | --- | ---: | --- |
-| KERNEL #4 LocalInit | 6: selector, zero start, initial bytes | AX boolean; establishes the checked reservation |
+| KERNEL #4 LocalInit | 6: selector, zero start, initial bytes | AX boolean. Success establishes the heap and takes one [lock on the containing segment](win16-implementations.md#automatic-data-segment-locks). |
 | KERNEL #5 LocalAlloc | 4: flags, unsigned byte count | AX handle or zero; CX also receives the handle |
 | KERNEL #7 LocalFree | 2: handle | AX zero on success; unknown handles fail diagnostically |
 | KERNEL #8 LocalLock | 2: handle | AX near offset; DX carries caller DS as in the reference implementation |

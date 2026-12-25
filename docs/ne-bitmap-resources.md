@@ -18,6 +18,34 @@ guest LoadBitmap(instance, "eyes")
     -> DeleteObject after deselection / DeleteDC
 ```
 
+## Aquatic Realm's custom DIB resources
+
+The NE directory locates the bytes. The resource type and its consumer
+determine what those bytes mean. For example, AQUA's custom `DIB` type
+(7006h) stores **complete BMP files**. The original AD_RSRC library
+handles the extra header itself. Our raw resource services must preserve it.
+
+| Inside AQUA's DIB #1900 | Offset in resource | Bytes |
+| --- | ---: | ---: |
+| BMP file header beginning with `BM` | 0 | 14 |
+| BITMAPINFOHEADER, 192×64, 4 bits per pixel | 14 | 40 |
+| 16 color table entries | 54 | 64 |
+| Packed pixels, 96 bytes per row | 118 | 6,144 |
+| NE alignment padding | 6,262 | 10 |
+
+The directory points to file offset `0x41AA0` and spans 6,272 bytes.
+The BMP header reports 6,262 bytes. Adding 14 reaches the DIB header,
+while adding 118 reaches the first packed scanline. The [isolated guest
+test](research/ad-rsrc-investigation.md#isolated-bitmap-lookup) follows
+the DLL to the first of those pointers and checks all 193 images with
+`DibBitmapDecoder`.
+
+During [normal initialization](research/ad-rsrc-investigation.md#the-sea-floor-on-the-guest-display)
+the helper splits DIB #1900 into two global allocations. Its StretchDIBits
+call supplies 104 bytes of header and color table at one address and
+6,144 bytes of packed rows at another. The decoder can now consume the
+two ranges directly. No BMP file header reaches GDI.
+
 ## Walk it in the debugger
 
 Select **Tutorial 11 - NE bitmap resources** in Visual Studio and press F5.
@@ -124,8 +152,9 @@ and bottom-up or INFO top-down images. Dimensions are bounded to 1..2048.
 The fourth BI_RGB byte is ignored, not treated as alpha.
 
 Compressed RLE, bitfields, other DIB headers, icons, cursors and arbitrary
-custom resources remain unsupported. Loaded monochrome resources are blit
-sources; drawing back into them is explicitly guarded. A new memory DC's
+custom resources remain unsupported. Owned monochrome bitmaps support
+source blits and [one-bit StretchDIBits transfers](win16-implementations.md#compatible-bitmaps).
+General drawing into these targets remains guarded. A new memory DC's
 default one-pixel bitmap supports only the black/white Rectangle operation
 observed in Punch Out before it selects its owned color bitmap.
 

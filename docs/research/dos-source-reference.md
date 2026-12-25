@@ -36,6 +36,44 @@ adapting source can be considered when it materially helps; record provenance,
 retain required license notices, and identify any new dependency. The presence
 of these sources does not change the project's scope to booting DOS.
 
+## AD_RSRC and the DOS version
+
+The [INT 21h/AH=30h contract](https://fd.lod.bz/rbil/interrup/dos_kernel/2130.html)
+returns the major version in AL, minor in AH, OEM number in BH and the
+24-bit user number in BL:CX. The DOS 4.0 path takes no input AL selector.
+The following sources are from revision `2d04cacc5322951f187bb17e017c12920ac8ebe2`.
+
+- [MS_TABLE.ASM](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v4.0/src/DOS/MS_TABLE.ASM#L25-L27)
+  lays out `MSVERS` low byte first. Line 314 dispatches function 30h.
+- [VERSIONA.INC](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v4.0/src/INC/VERSIONA.INC#L2-L3)
+  defines `major_version` and `minor_version` as 4 and 0.
+- [GETSET.ASM](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v4.0/src/DOS/GETSET.ASM#L81-L114)
+  implements `$GET_VERSION` with `MSVERS` and `USERNUM`. Its normal path
+  updates AX, BX and CX. DX is preserved.
+
+[DosVersion](../../src/AfterDarker.Core/Win16/DosVersion.cs) uses the same
+4.00 identity as the earlier helper probe. Zero OEM and user fields are host
+choices. We do not emulate special version overrides or claim to identify the
+DOS version reported inside Windows 98. The preceding [BIOS clock request](ad-rsrc-investigation.md#startup-interrupts)
+has a separate contract.
+
+## WIN87EM and interrupt vectors
+
+MS-DOS 4.0, revision `2d04cacc5322951f187bb17e017c12920ac8ebe2`,
+[GETSET.ASM lines 663–699](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v4.0/src/DOS/GETSET.ASM#L663-L699)
+implements both INT 21h services. AL identifies the interrupt. Function
+[35h](https://fd.lod.bz/rbil/interrup/dos_kernel/2135.html) (`$GET_INTERRUPT_VECTOR`)
+returns ES:BX. Function [25h](https://fd.lod.bz/rbil/interrup/dos_kernel/2125.html)
+(`$SET_INTERRUPT_VECTOR`) stores DS:DX and has no return value.
+
+[GuestInterruptDispatcher](../../src/AfterDarker.Runtime/Calls/GuestInterruptDispatcher.cs)
+keeps 256 initially null far pointers per guest. Startup and WEP can save,
+replace and restore them. The host never dereferences them. Trying to invoke
+a registered handler stops with the interrupt and guest address. This is a
+storage model for the [observed calls](ad-rsrc-investigation.md#original-win87em).
+It does not reproduce the DOS default vectors, Windows interrupt mediation,
+hardware interrupt delivery or floating-point exception dispatch.
+
 ## Starting points for Mondrian
 
 The [Mondrian path analysis](mondrian-static-analysis.md) found `INT 21h`

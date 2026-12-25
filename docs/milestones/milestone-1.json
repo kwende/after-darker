@@ -2,16 +2,16 @@
   "schema_version": 1,
   "milestone": "Milestone 1",
   "approved_date": "2026-09-27",
-  "audit_date": "2026-12-23",
+  "audit_date": "2026-12-24",
   "scope": "26 selected original screensavers, followed by integration into the Ocuvera Toasters collection. Additional screensavers are optional after this milestone.",
   "version_policy": "One identified and verified version per selection is sufficient; preserve alternatives without requiring every revision.",
   "completion_policy": "Supported original-code color playback with documented options and adaptations, bounded lifecycle/cleanup and tests, then packaged Ocuvera integration. Native recreations and WineVDM playback alone do not count.",
-  "audit_proof": "December 23 identity audit and original Mountains execution. The published Ocuvera single-file build passed offscreen playback, rotation, restart and shutdown for 25 originals including 20 selections. Windows idle activation of this build, historical fidelity, a second machine and physical multi-monitor verification remain open.",
-  "supported_registry_sha256": "DA66E573EEE4717754B9358BEE35322B8F9E63754BE6E2EBE476BDC1229543FE",
+  "audit_proof": "December 24 identity audit and original Aquatic Realm execution. All 26 supported originals, including 21 milestone selections, passed offscreen playback, one mirror, rotation, restart and shutdown in the published x64 single-file saver. Physical placement, unattended idle activation of this build, historical fidelity and a second machine remain open.",
+  "supported_registry_sha256": "17C57B8A2D2C94C61C75669E15657885DABD6BD9E750F8A6FC0B54722D0ABE7F",
   "counts": {
-    "unimplemented": 6,
-    "supported": 20,
-    "ocuvera_locally_verified": 20
+    "unimplemented": 5,
+    "supported": 21,
+    "ocuvera_locally_verified": 21
   },
   "entries": [
     {
@@ -119,9 +119,9 @@
       "requested_name": "Aquatic Realm",
       "name": "Aquatic Realm",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "FISH3.AD is Fish Pro, not an alias for this target.",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "AQUA.AD requires the original AD_RSRC.DLL and WIN87EM.DLL. FISH3.AD is a separate Fish Pro revision.",
       "artifacts": [
         {
           "role": "primary",
@@ -131,7 +131,23 @@
             "windows98-2026-09-20/AFTERDRK/AD20/AQUA.AD"
           ],
           "resident_name": "AQUA",
-          "supported_profile": null
+          "supported_profile": "Aquatic Realm"
+        },
+        {
+          "role": "dependency",
+          "sha256": "901C15E7FA5E5D9F482806E9C535B3864DB56391CF42B74720AA0F859B60C1C8",
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/WINDOWS/AD_RSRC.DLL"
+          ],
+          "resident_name": "AD_RSRC"
+        },
+        {
+          "role": "dependency",
+          "sha256": "30D6B965D45EDDF306268C9526B01494DF4841B8B530BAB2654C379E1CF49DB2",
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/WINDOWS/SYSTEM/WIN87EM.DLL"
+          ],
+          "resident_name": "WIN87EM"
         }
       ],
       "prior_runtime_evidence": {
@@ -139,6 +155,17 @@
         "source": "docs/research/windows98-readiness-audit.json",
         "category": "additive_relocation",
         "first_failure": "S1:0166: only non-additive internal/imported selector, offset16, and far16:16 relocations are implemented."
+      },
+      "runtime_evidence": {
+        "date": "2026-12-24",
+        "source": "docs/research/ad-rsrc-investigation.md#the-184-bytes",
+        "category": "production_supported",
+        "verification": "Original WIN87EM, AD_RSRC and AQUA complete startup and shutdown. All 73 loaded bitmaps and 72 mirrors verified at three sizes. Reflected poses match the moving fish. Three minutes of live playback, loading-image stop, WPF restart and close pass. 738 guest frees plus four DLL unload releases balance all 742 allocations."
+      },
+      "ocuvera_evidence": {
+        "date": "2026-12-24",
+        "source": "docs/ocuvera-integration.md#aquatic-realm",
+        "scope": "Published x64 single-file saver, offscreen playback with one mirror, rotation to Whitney, restart, awaited stop and a balanced heap."
       }
     },
     {

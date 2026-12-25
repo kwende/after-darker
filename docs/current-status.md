@@ -1,5 +1,452 @@
 # Current Status
 
+## December 24, 2026 - Aquatic Realm joins the supported collection
+
+[GMEM_SHARE ownership](win16-implementations.md#module-owned-global-memory)
+explains the 184 bytes. The gateway preserves the original return CS.
+After successful WEP, the loader retires shared allocations made from that
+image's code. The four blocks survive until their respective DLL unloads.
+The final zero-live-block check still applies. The private tests account for
+742 allocations, 738 explicit frees and four loader releases at all three sizes.
+
+[The production profile](research/ad-rsrc-investigation.md#the-184-bytes)
+uses the original AQUA, AD_RSRC and WIN87EM files. Discovery checks all
+three revisions. The player shows the original spawning image during
+initialization. A three-minute live-clock run reached 4,897 draw calls and
+682 image changes. Stopping during loading, WPF readback, restart and close
+passed. Audio remains silent.
+
+Release built cleanly. All 599 public tests, 42 focused checks and 21 Ocuvera
+tests passed. [The published single-file saver](ocuvera-integration.md#aquatic-realm)
+passed native verification, 26 offscreen originals with one shared mirror,
+rotation, restart and shutdown. This brings the milestone to **21 of 26**.
+Installation is tracked separately because the prior System32 saver was
+running. Local build outputs, private originals and captures remain ignored.
+
+## December 24, 2026 - Aquatic Realm animates fish
+
+[GDI #74 and #106](win16-implementations.md#bitmap-bits) transfer packed
+bitmap bytes. The original AD_RSRC #141 mirrors all 36 color images and
+36 one-bit masks. The [full guest run](research/ad-rsrc-investigation.md#mirrored-sprites-and-swimming-fish)
+verified every source and mirror, then completed INITIALIZE, BLANK and
+repeated DRAWFRAME at 320×240, 640×480 and 800×600. At 640×480 the striped
+fish matches the original reflected poses pixel for pixel at three
+positions. A longer diagnostic run completed 1,800 draws.
+
+Only the private AQUA profile raises INITIALIZE to 8,192 service exits
+and 15 seconds of accumulated native time. It retains 7,500,000 instructions
+per invocation. Its seven root startup interrupts include four vector
+services. The other profiles keep their budgets.
+
+**Earlier diagnostic blocker.** CLOSE and all three WEP calls returned. The final
+heap check found four shared startup blocks totaling 184 bytes. Global
+allocation counts were stable from draw 300 through 1,800. The subsequent
+[ownership investigation](research/ad-rsrc-investigation.md#the-184-bytes)
+resolved this stop without weakening the shutdown check.
+
+Release built with zero warnings and errors. All 595 public tests and
+40 focused checks passed, including smoke runs for the 25 supported
+originals. The private AQUA tests assert the precise shutdown failure.
+Captures and original files stay local.
+
+## December 24, 2026 - Aquatic Realm allocates working masks
+
+[GDI #48 CreateBitmap](win16-implementations.md#createbitmap) now handles
+empty, single-plane, one-bit bitmaps through the existing bounded pool.
+AQUA creates a working color bitmap and mask for each of the two plant
+poses. All four targets are distinct and all 73 loaded images still
+match their resources at 320×240, 640×480 and 800×600.
+
+[The stop in this earlier run](research/ad-rsrc-investigation.md#working-bitmaps-and-the-first-pixel-read)
+was **GDI #74 GetBitmapBits** in AD_RSRC #141 at S2:4537. It requests
+12,288 bytes from the first 64×64 color plant. Static inspection shows
+a horizontal reversal loop followed by GDI #106 SetBitmapBits. The
+[subsequent trial](research/ad-rsrc-investigation.md#mirrored-sprites-and-swimming-fish)
+verified the reflection and reached playback.
+
+Release built without warnings or errors. All 585 public tests and
+40 focused checks passed, including the 25 supported originals. The
+milestone audit passed. Execution limits and installation are unchanged.
+
+## December 24, 2026 - Aquatic Realm loads the sprites and masks
+
+[GDI #51 CreateCompatibleBitmap](win16-implementations.md#compatible-bitmaps)
+now uses the source DC's current bitmap format. AD_RSRC creates each
+one-bit mask using a temporary memory DC, deletes that DC, then selects
+the new bitmap into the working DC for StretchDIBits. The DIB palette
+determines the colors even when index zero means white.
+
+[All 73 offscreen bitmaps](research/ad-rsrc-investigation.md#the-monochrome-masks)
+matched the decoded files at 320×240, 640×480 and 800×600. The sea floor
+is followed by 36 color sprites and 36 masks. GetObject reports one
+plane and one bit per pixel for mask 700. No sprite has appeared on
+the display yet.
+
+That run stopped at GDI #48 `CreateBitmap(64, 64, 1, 1, NULL)` at
+AQUA S2:04A5. The [following run](research/ad-rsrc-investigation.md#working-bitmaps-and-the-first-pixel-read)
+verified two successful calls.
+
+The longer diagnostic profile allows 7,500,000 instruction visits.
+Only its INITIALIZE call opts into 6,144 service exits and ten seconds
+of accumulated native time. Existing profiles retain their limits.
+Release built without warnings or errors. All 577 public tests and 40
+focused checks passed, including the 25 supported originals, 1,200 Penrose
+draws at three sizes and 3,600 Mountains draws at two sizes. The milestone
+audit passed.
+
+## December 24, 2026 - Aquatic Realm draws the message and loads two plant sprites
+
+[GDI #346 SetTextAlign and #91 GetTextExtent](win16-implementations.md#text-layout)
+share the status font with TextOut. Alignment belongs to each DC. The
+fixed host font gives AQUA's 56-byte message a 392×14 extent. The guest
+saves that much of the display, then draws cyan text at the top left.
+At 320×240 it clips. At 640×480 and 800×600 the entire line fits.
+
+[The original helper](research/ad-rsrc-investigation.md#the-spawning-message)
+transfers images 1000 and 1100 to offscreen bitmaps. Both show seaweed
+despite the resource table's fish labels. Independent inspection of the
+two matching masks finds 32 black pixels inside each silhouette. AQUA
+contains paired SRCAND and SRCPAINT calls. Their execution is unproven.
+
+That run stopped at `CreateCompatibleBitmap(0602h, 64, 64)` at AD_RSRC
+S2:1851 for mask 700. Its private probe budget increased from 300,000
+to 500,000 visits. The [longer run](research/ad-rsrc-investigation.md#the-monochrome-masks)
+now verifies the mask transfer.
+
+Release built without warnings or errors. All 572 public tests and 37
+focused checks passed, including the 25 supported profiles, 1,200 Penrose
+draws at each of three sizes and 3,600 Mountains draws at each of two
+sizes. The milestone audit passed.
+
+## December 24, 2026 - Aquatic Realm draws the sea floor
+
+[GDI #439 StretchDIBits](win16-implementations.md#stretchdibits) copies
+a complete uncompressed RGB DIB at 1:1 with SRCCOPY. The decoder accepts
+separate checked information and pixel buffers. The gateway returns the
+scanline count in AX and removes 32 argument bytes.
+
+At 320×240, 640×480 and 800×600 the original helper transferred 64 rows,
+freed both temporary buffers and left an independent 192×64 bitmap.
+[AQUA tiled it across the guest display](research/ad-rsrc-investigation.md#the-sea-floor-on-the-guest-display)
+using two, four and five BitBlt calls respectively. The probe independently
+checked every tile pixel against DIB #1900 and verified the complete display.
+
+This run stopped at GDI #346 SetTextAlign at AQUA S2:0BE7 with flags
+zero and the status message in memory. The [subsequent run](research/ad-rsrc-investigation.md#the-spawning-message)
+verified text output.
+
+Release built with zero warnings and errors. All 558 public tests and 32
+focused checks passed, including the 25 supported profiles, the linked
+runs, 1,200 Penrose draws at each of three sizes and 3,600 Mountains
+draws at each of two sizes. The milestone audit passed.
+
+## December 24, 2026 - Aquatic Realm requests its first DIB transfer
+
+[GDI #7 SetStretchBltMode](win16-implementations.md#bitmap-stretch-mode)
+now returns the previous mode and stores the requested mode on one DC.
+In the [linked runs](research/ad-rsrc-investigation.md#the-first-stretchdibits-request),
+AD_RSRC set COLORONCOLOR on the first memory DC and received BLACKONWHITE.
+After two GlobalLock calls the original helper reached **GDI #439
+StretchDIBits** at S2:192C. All three resolutions logged 234,496
+INITIALIZE instructions under the existing private budget.
+
+The new postmortem check reads the pending Pascal frame and follows
+both far pointers. The 104 bytes of bitmap information and 6,144 packed
+pixel bytes match AQUA's sea floor resource #1900 and decode correctly.
+See the later completed copy and guest display proof above. No profile
+or installation changes.
+
+Release built with zero warnings and errors. All 532 public tests and
+32 focused checks passed, including all 25 supported profiles, the
+three Aquatic Realm runs and Penrose and Mountains endurance checks.
+The milestone audit passed.
+
+## December 24, 2026 - Aquatic Realm loads the sea floor
+
+The gateway now supports [far C calls](runtime-code-map.md#far-c-calls).
+It reads fixed arguments in increasing address order, supplies extra
+words on demand and returns with plain RETF. The caller removes its own
+arguments. [USER #420 wsprintf](win16-implementations.md#wsprintf) handles
+ANSI literals, `%%` and unsigned 16-bit `%u`. Unsupported formats fail
+before any output is written.
+
+At 320×240, 640×480 and 800×600, [AD_RSRC formatted key 700](research/ad-rsrc-investigation.md#the-sea-floor-bitmap),
+returned AX=3 and removed its ten argument bytes. The DLL looked up
+DIB #1900 itself. At the new stop, its copied header, color table and
+6,144 pixel bytes matched the resource. It selected a 192×64 bitmap
+into the first memory DC and requested **GDI #7 SetStretchBltMode**
+at S2:18AB. See the subsequent COLORONCOLOR result above.
+
+The second RESINFO scan exceeded 200,000 visits. Only the private
+probe's budget was raised to 300,000. All three runs logged 234,456
+INITIALIZE instructions. Drawing, completed initialization and shutdown
+remain unproven. The catalog and Ocuvera installation are unchanged.
+
+Release built with zero warnings and errors. All 528 public tests and
+32 focused checks passed. Coverage included all 25 supported profiles,
+1,200 Penrose draws at three sizes and 3,600 Mountains draws at two
+sizes. The milestone audit passed.
+
+## December 24, 2026 - Aquatic Realm reaches the sea floor key
+
+GetStockObject(15) returns a permanent DEFAULT_PALETTE handle. USER #282
+[SelectPalette](win16-implementations.md#palette-selection) exchanges
+each DC's selection and returns the previous handle. An owned palette
+cannot be deleted while any DC still has it selected.
+
+At 320×240, 640×480 and 800×600, [AD_RSRC selected the stock palette](research/ad-rsrc-investigation.md#palette-selection-and-the-sea-floor-key)
+twice. The previous handle matched both times, so the helper skipped
+RealizePalette. AQUA selected a 76×70 bitmap into its second memory DC.
+All three runs reached `wsprintf(buffer, "%u", 700)` at AD_RSRC S2:05D6.
+The DLL removes ten argument bytes. See the subsequent C return above.
+
+AQUA's RESINFO table maps this sea floor key to DIB #1900 at our 24-bit
+display depth. A [separate probe](research/ad-rsrc-investigation.md#isolated-bitmap-lookup)
+supplied each of the 193 bitmap IDs to the original DLL. It located each
+resource and skipped its BMP header. Our existing decoder read all 193.
+At that stage the normal run had yet to complete the lookup. No catalog
+or installation changes.
+
+Release built with zero warnings. All 513 public tests and 32 focused
+checks passed, including all 25 supported profiles and the Penrose and
+Mountains endurance runs. The milestone audit passed.
+
+## December 24, 2026 - Aquatic Realm reaches the default palette
+
+[GetDC(0) and ReleaseDC](win16-implementations.md#common-screen-dcs)
+now borrow and release a guest screen DC with independent drawing state
+over the shared display pixels. The runtime tracks these handles separately
+from memory DCs and checks for leaks after the final library WEP.
+
+At 320×240, 640×480 and 800×600, original AD_RSRC borrowed the screen DC,
+calculated 24-bit depth and released it. The [linked session](research/ad-rsrc-investigation.md#resource-table-and-stock-palette)
+then loaded, locked, unlocked and freed AQUA's 4,752-byte RESINFO table.
+The default 50,000 instruction limit expired in a string comparison.
+The private Aquatic Realm profile was raised to 200,000 visits per call.
+All three runs logged 114,513 INITIALIZE instructions before the same stop.
+
+After creating a compatible memory DC, AD_RSRC requested stock object
+15 at S2:27EA. The next SelectPalette call was then visible only in
+disassembly. See the later palette selection result above.
+The catalog and installation are unchanged.
+
+Release built with zero warnings. All 507 public tests and 30 focused
+private checks passed. Coverage included successful and deliberately
+leaking helper shutdown, all 25 supported profiles, the three Aquatic
+Realm probes, 1,200 Penrose draws at three sizes and 3,600 Mountains
+draws at two sizes. The milestone audit passed.
+
+## December 24, 2026 - Aquatic Realm reads its palette preference
+
+KERNEL #128 [GetPrivateProfileString](win16-implementations.md#private-profile-strings)
+now handles named lookups with no guest INI files. It copies the caller's
+default to checked guest memory without consulting the host filesystem.
+
+At 320×240, 640×480 and 800×600, [original AD_RSRC #56](research/ad-rsrc-investigation.md#vertical-retrace-and-the-screen-dc)
+parsed the default `"1"` for `[Palette] VerticalRetrace` and returned true.
+The helper subsequently calculated a depth of 24 bits from BITSPIXEL and
+PLANES, allocated and locked two small blocks, then called **USER #66
+GetDC(0)** at S2:3232. At this stage INITIALIZE stopped there. The helper has two
+VGA retrace polling loops. Neither executed during the traced INITIALIZE.
+
+The next step was to pair a temporary guest screen DC with ReleaseDC
+and trace the helper's display check.
+
+Release built with zero warnings. All 500 public tests and 30 focused
+private checks passed, including all 25 supported profiles and the
+Penrose and Mountains endurance checks. The three Aquatic Realm tests
+also passed with the added string and retrace assertions. The milestone
+audit passed.
+
+## December 24, 2026 - Aquatic Realm passes both display checks
+
+[GetDeviceCaps](win16-implementations.md#display-capabilities) now reports
+guest width, height, raster technology, bits per pixel and plane count.
+Compatible DCs retain display properties across bitmap selection. Other
+indices stop with the requested index and HDC.
+
+At 320×240, 640×480 and 800×600 the [original linked run](research/ad-rsrc-investigation.md#display-checks-and-palette-preferences)
+queried width and height, matched both against AD_MODULE and took the
+success branch at AQUA S3:06B9. At this stage INITIALIZE stopped at **KERNEL
+#128 GetPrivateProfileString** at AD_RSRC S2:17D6. Original export #56
+asks for `[Palette] VerticalRetrace` in `AD_PREFS.INI` with default `"1"`.
+The next step was to model an absent guest setting and trace how the
+helper uses the returned string.
+
+Release built with zero warnings. All 482 public tests and 30 focused
+private checks passed, including the three Aquatic Realm runs, all 25
+supported profiles, 1,200 Penrose draws at each of three sizes and 3,600
+Mountains draws at each of two sizes. The milestone audit passed.
+
+## December 24, 2026 - Aquatic Realm passes its large allocation check
+
+One [global allocation](win16-implementations.md#one-handle-across-multiple-segments)
+can now span consecutive 64 KiB segments within the same 16 MiB page
+budget. A single handle owns every slice, including the shorter final
+segment. Public guest code exercised reads and writes across a selector
+change. Other tests covered fragmentation, bounds, zeroing on reuse,
+whole-block wiring, release and budget recovery.
+
+In the [original linked run](research/ad-rsrc-investigation.md#multi-segment-allocation)
+at all three resolutions, AQUA obtained and immediately freed its
+1,053,624-byte block. It skipped GlobalCompact and returned from original
+AD_RSRC #34. At this stage INITIALIZE stopped at **GDI #80 GetDeviceCaps(HORZRES)**
+in AQUA S3:0693.
+
+Release built with zero warnings. All 470 public tests and 30 focused
+private checks passed. These included all 25 supported profiles, Penrose
+at 1,200 draws at each of three sizes, Mountains at 3,600 draws at each
+of two sizes, and the three diagnostic Aquatic Realm cases.
+
+## December 24, 2026 - Aquatic Realm enters INITIALIZE
+
+The [linked session test](research/ad-rsrc-investigation.md#automatic-data-segment-locks)
+now runs the original WIN87EM, AD_RSRC and AQUA startups through successful
+returns in order. LocalInit publishes one lock on the enclosing data
+segment. AD_RSRC releases it. AQUA takes an additional LockSegment(-1)
+and releases one lock, leaving one on its own DGROUP. Both use the same
+KERNEL #24 handler. The count is independent of allocations inside the heap.
+
+PREINITIALIZE passes the module's compatibility check. At 320×240,
+640×480 and 800×600 the 24-bit [INITIALIZE calculation](research/ad-rsrc-investigation.md#aquatic-realm-reaches-initialize)
+requests 1,053,624 bytes at AQUA S2:0182. The former single-segment
+GlobalAlloc limit triggered the fallback. AQUA allocated and locked 1,024
+bytes, then reached **KERNEL #25 GlobalCompact** at S2:01BA.
+See the subsequent multi-segment result above.
+
+Release built with zero warnings. All 462 public tests and 30 focused
+private checks passed, including a smoke run of all 25 profiles, three
+1,200-draw Penrose runs, two 3,600-draw Mountains runs and the three AQUA
+probes. The optional longer live soak was stopped separately. The
+milestone identity audit still reports 20 of 26 supported.
+
+## December 24, 2026 - AD_RSRC creates a logical palette
+
+GDI #360 CreatePalette now owns a checked copy of the caller's entries.
+In the [Aquatic Realm run](research/ad-rsrc-investigation.md#logical-palette-lifetime)
+AD_RSRC receives handle 0640h, releases the temporary 1,028-byte input and
+returns from its timing routine. This run first stopped at **KERNEL #24
+UnlockSegment(-1)** at S1:0063. It targets the current data segment.
+The next instruction sets AX=1. See the later startup result above.
+
+An isolated test exercised the original palette creation and cleanup routines.
+The palette outlived its source buffer. DeleteObject released it, and the
+helper freed its remaining 512-byte block and cleared its palette globals.
+See the subsequent selection result above. Palette realization, animation
+and indexed rendering remain open.
+The Release build succeeded with zero warnings. All 458 public and 25
+private tests passed, including the 25-profile smoke run and three 1,200-draw
+Penrose checks. No profile or installation changes.
+
+## December 24, 2026 - AD_RSRC reaches CreatePalette
+
+KERNEL #49 GetModuleFileName now returns a [virtual guest path](win16-implementations.md#guest-filenames)
+for an instance, including during its startup. In the [Aquatic Realm trace](research/ad-rsrc-investigation.md#filename-and-palette-setup)
+AD_RSRC gets its own 22-character pathname, allocates and frees 35,000 bytes,
+then allocates and locks 512 and 1,028 bytes. That run stopped at GDI #360
+CreatePalette in AD_RSRC S2:3BE6. An isolated run verified the filename
+bytes and the pending palette's version 0300h and 256 zeroed entries.
+Aquatic Realm's own startup and drawing remain unverified. The supported
+catalog and Ocuvera installation are unchanged. All 447 public and 24 private
+tests passed, including playback and shutdown on all 25 supported profiles
+and 1,200 Penrose draws at each of three resolutions.
+
+## December 24, 2026 - AD_RSRC allocates its filename buffer
+
+The [global heap](win16-implementations.md#global-allocations) supports
+nondiscardable movable blocks, guest-scoped sharing and KERNEL #21
+GlobalHandle. Fixed blocks keep Penrose's handle-equals-selector contract.
+The [Aquatic Realm trace](research/ad-rsrc-investigation.md#movable-filename-buffer)
+now passes GlobalAlloc(2042h, 81) and GlobalLock. AD_RSRC stores 0108:0000
+for handle 010Ch and reaches **KERNEL #49 GetModuleFileName** at S1:15AC.
+The helper requests its own filename with an 80-character limit. This
+initial run stopped there. See the subsequent filename result above.
+
+A separate experiment ran the original allocation and release routines
+on the same pointer. GlobalHandle recovered the handle and GlobalFree
+retired the block. All 436 public and 23 private tests passed, including
+the 25-profile smoke check and Penrose's 1,200-draw runs at three sizes.
+No change to the supported catalog or installation.
+
+## December 24, 2026 - Original WIN87EM runs in the Aquatic Realm guest
+
+The [paired tests and trace](research/ad-rsrc-investigation.md#original-win87em)
+show why two kinds of linking matter. Both callers import the same original
+WIN87EM #1. Its startup succeeds once. KERNEL #95 LoadLibrary returns the
+existing guest instance. Without the DLL the call returns 2 and AD_RSRC
+still attempts #1. With it, the original BX=0 and BX=3 calls both return.
+The DOS vector table stays inside the guest. A separate healthy test client
+exercised BX=2 and the original WEP restoring vectors 34h–3Eh.
+
+The initial stop was AD_RSRC S1:02A9, GlobalAlloc(2042h, 81). A movable,
+zero-initialized, shared block needs a handle that GlobalLock can turn into
+a pointer and GlobalHandle can recover from the selector. The allocator
+then supported only fixed blocks. See the subsequent result above.
+
+All 431 public tests and 17 private checks passed. The latter include
+linking Clocks, Globe and Marbles with both libraries, three draws and
+orderly shutdown on all 25 supported profiles, and extended checks for
+five originals. The three additional link checks establish no new playback.
+
+## December 24, 2026 - AD_RSRC reaches LoadLibrary
+
+The ordinary gateway now answers [GetWinFlags](research/ad-rsrc-investigation.md#windows-flags-and-the-next-load-request).
+The original AD_RSRC startup sees 0000:0413 in DX:AX and proceeds to
+**KERNEL #95, LoadLibrary("WIN87EM")** at S1:1262. The helper still stops
+before Aquatic Realm starts. Starry Night retains its tested 0412h flags.
+All 427 public tests and 15 private checks passed, including the 25-profile
+smoke run and 600 Starry Night draws. No new profile was promoted.
+
+## December 24, 2026 - AD_RSRC reads BIOS time and DOS version
+
+The [startup trace](research/ad-rsrc-investigation.md#startup-interrupts)
+now passes INT 1Ah/AH=00h and INT 21h/AH=30h with ordinary session services.
+The initial stop was KERNEL #132 (GetWinFlags) at AD_RSRC S1:015F, immediately
+after storing the DOS version. Aquatic Realm's own startup and drawing
+remain unproven on this path. Keep the prior temporary replies out of playback.
+
+## December 24, 2026 - Static Win16 shared libraries
+
+The [linker and session](research/ad-rsrc-investigation.md#shared-library-implementation)
+now support explicitly supplied guest DLLs. A three-image fixture verified
+dependency-first startup, caller-cleaned far calls, independent heaps and
+reverse WEP. All four selected AD_RSRC callers linked in diagnostic mode.
+In isolation, Aquatic Realm's original calls to #34 and #36 now obtain its
+4,752-byte RESINFO table. A separate probe with temporary service responses
+ran both original startups and reached #37.
+
+**Initial production boundary.** The first linked run stopped at INT 1Ah
+in AD_RSRC startup after LocalInit. See the subsequent interrupt work above.
+No new saver was promoted.
+All 25 existing profiles completed a 640×480 smoke run with three draws
+and orderly shutdown. This checks execution and cleanup only.
+
+## December 24, 2026 - Keep original Windows libraries an option
+
+The [loader design](architecture.md#361-keep-original-win16-libraries-available-as-a-design-option)
+leaves room to run selected user-supplied Win16 libraries if that reduces
+the Windows behavior we need to implement. AD_RSRC remains the first target.
+
+**Loader check only.** With the [inventoried files](research/windows98-collection-inventory.md#recovered-helper-libraries),
+`NeReader` parsed WIN87EM.DLL (12,800 bytes, two segments, three KERNEL
+imports). Its NE flags are 0x8300 with no automatic data segment.
+`NeLoadPlan.CreateWithImportResolver` requires single-data mode and an
+automatic data segment, so it rejected this image before calling the resolver.
+With AD_RSRC.DLL the same probe reached the first import, KERNEL #24, where
+it deliberately stopped. Neither image executed in this check. Supporting
+WIN87EM would require investigating its data and startup assumptions even
+before trying its exports.
+
+## December 24, 2026 - Aquatic Realm reaches a named resource lookup
+
+In a [diagnostic run](research/ad-rsrc-investigation.md#aquatic-realm-calls-through-a-table),
+original AD_RSRC #34 installed a function table in Aquatic Realm's stack
+storage. Aquatic Realm used it to call #36, absent from its imports.
+The DLL requested Aquatic Realm's `RESINFO` / `resinfotable`. Our NE catalog
+found 4,752 bytes. The Win16 service returned zero because it accepts only
+RT_RCDATA. Next, test custom resource lifetimes by instance, type and ID.
+The probe skipped DLL startup and stopped at lookup. No new saver was promoted.
+
 ## December 24, 2026 - Original After Dark playback mirrors one bitmap
 
 The owner requested the same original on every monitor with one emulator.

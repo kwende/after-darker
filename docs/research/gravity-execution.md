@@ -68,9 +68,9 @@ explicit host policy because native GDI does not promise initial contents.
 A new memory DC has default attributes and a stock monochrome bitmap. We model
 that stock identity so selection/restoration works, but drawing on it is guarded.
 The supported color path creates a compatible bitmap against the display DC,
-then selects it into the memory DC. Creating a bitmap against the default
-monochrome DC, or requesting zero dimensions, remains unsupported. Supporting
-those paths is unnecessary for Gravity's color configuration.
+then selects it into the memory DC. Gravity does not need the default
+monochrome allocation path. [Aquatic Realm](ad-rsrc-investigation.md#the-monochrome-masks)
+now exercises that path in the shared renderer.
 
 ## Masks combine three inputs
 

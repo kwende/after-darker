@@ -62,15 +62,18 @@ Studio publish profile. See [publishing and the Ocuvera native-engine check](doc
 
 The Ocuvera collection now includes **After Dark (original modules)**. Configure
 an external AD folder once; Ocuvera chooses this entry alongside its native scenes,
-then chooses a supported original internally. All 25 current profiles passed local
+then chooses a supported original internally. All 26 current profiles passed local
 playback and rotation in the published x64 saver. See [setup, ownership and proof boundaries](docs/ocuvera-integration.md).
 
 ## Status
 
-The repository now runs 25 original modules in a live WPF window.
+The repository now runs 26 original modules in a live WPF window.
 The owner-approved [Milestone 1](docs/milestones/milestone-1.md) selects 26
-screensavers for v1 and subsequent Ocuvera Toasters integration. Twenty of
-those selections have supported profiles. [Mountains](docs/research/mountains.md)
+screensavers for v1 and subsequent Ocuvera Toasters integration. Twenty-one of
+those selections have supported profiles. [Aquatic Realm](docs/ocuvera-integration.md#aquatic-realm)
+uses the original `AQUA.AD`, `AD_RSRC.DLL` and `WIN87EM.DLL` in the same guest.
+Supply all three verified files in the collection to enable it.
+[Mountains](docs/research/mountains.md)
 generates successive Earth landscapes and draws its own progress message
 through a small host bitmap font. [Penrose](docs/research/penrose-regions.md)
 uses original tile geometry, polygon regions and an eight-million-instruction
@@ -78,7 +81,7 @@ budget per guest call. The other modules retain their individual budgets.
 [Wrap Around, Rose, Down the Drain, Starry Night and Warp](docs/research/five-originals.md)
 run through the same original-code runtime. Include the original `ADW30.EXE` in
 your collection for Starry Night. Its embedded dispatcher runs inside the guest.
-Warp is an extra outside Milestone 1. Six selections remain.
+Warp is an extra outside Milestone 1. Five selections remain.
 [Can of Worms, GeoBounce, Nocturnes and Punch Out](docs/research/bitmap-module-family.md)
 extend the shared layer with polygon filling, bitmap resources and copied clipping
 regions. Worms and Punch Out receive white starting images; all four run silently.

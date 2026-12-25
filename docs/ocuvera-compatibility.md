@@ -1,5 +1,68 @@
 # Hosting original AD modules in Ocuvera Toasters
 
+**December 24 shared libraries.** [Aquatic Realm](ocuvera-integration.md#aquatic-realm)
+is the first original with dependencies. Discovery pairs the selected module
+with both verified DLLs before admitting it to rotation. `AfterDarkPlayer`
+rechecks all three files and passes them to the [session linker](architecture.md#361-keep-original-win16-libraries-available-as-a-design-option)
+on one worker. Ocuvera's adapter and delivery format are unchanged. [LoadLibrary](research/ad-rsrc-investigation.md#original-win87em)
+can only return instances already started in that guest. It cannot fetch absent
+DLLs. `HasShutdownEvidence` checks the additional WEP calls when present.
+
+The [segment locks](win16-implementations.md#automatic-data-segment-locks)
+belong to Win16ApiState and may span calls. The playback result's
+OutstandingLocks and Ocuvera's cleanup checks retain their existing
+meaning. GlobalHeap.Frees includes module unloads. ModuleReleases and
+ModuleBytesReleased expose that subset of successful frees.
+
+[GetDeviceCaps](win16-implementations.md#display-capabilities) uses the
+session's guest resolution. Ocuvera's AfterDarkScene continues to present
+one RGB24 bitmap on all monitors. No adapter or installation change is needed.
+
+[GetDC(0)](win16-implementations.md#common-screen-dcs) borrows a context
+over that same guest display. It creates no native DC or extra worker.
+PlaybackResult adds LiveScreenDcs and PeakScreenDcs. The runtime checks
+for leaks after library shutdown, so AfterDarkScene needs no new cleanup.
+
+[C argument order and cleanup](runtime-code-map.md#far-c-calls) are
+internal to the guest import gateway. Ocuvera uses the player API and
+does not interpret import stack frames. The higher Aquatic Realm
+instruction budget is confined to its own profile.
+
+[Palette selection](win16-implementations.md#palette-selection) stays
+within each guest DC. The stock handle consumes no owned palette slot.
+[Bitmap stretch mode](win16-implementations.md#bitmap-stretch-mode) is
+another per-DC setting, independent of WPF scaling and mirroring.
+[StretchDIBits](win16-implementations.md#stretchdibits) writes to the
+selected guest surface. Diagnostic copies from a failed initialization
+remain separate from playback frames. The RGB24 presentation format and
+the Ocuvera adapter remain unchanged. [Text layout](win16-implementations.md#text-layout)
+also runs entirely in guest coordinates. Ocuvera receives the rendered
+pixels and needs no font or measurement service.
+[Monochrome masks](win16-implementations.md#compatible-bitmaps) also stay
+inside Core, including [explicit mask allocations](win16-implementations.md#createbitmap).
+Device [bitmap transfers](win16-implementations.md#bitmap-bits) also stay
+in Core. Only AQUA raises the INITIALIZE budgets. The existing intermediate
+frame mechanism sends its loading image to the same mailbox before BLANK.
+[Module ownership](research/ad-rsrc-investigation.md#the-184-bytes) balances
+the global heap at shutdown.
+
+[Private profile reads](win16-implementations.md#private-profile-strings)
+use guest defaults. Ocuvera supplies no INI files and its screensaver
+settings remain separate from the original modules' preferences.
+
+The [multi-segment allocator](win16-implementations.md#one-handle-across-multiple-segments)
+retains the existing page budget and one global heap record per allocation.
+The Ocuvera scene uses AfterDarkPlayer and supplies no segment pool. Its
+adapter and deployment are unchanged. Other IGuestSegmentPool providers
+default to the existing single-segment limit unless they implement larger
+blocks and the corresponding first-selector lookup.
+
+**Logical palettes.** PlaybackResult adds LivePalettes and PeakPalettes.
+The runtime fails shutdown if a logical palette remains live. The current
+Ocuvera adapter requires no change to consume frames. Its independent
+AfterDarkPlaybackCheck cleanup list does not yet include LivePalettes.
+Include that counter when adding a palette-using profile to the suite.
+
 **October 4 implementation:** Both [publishing](localappdata-publishing.md) and
 [the original-module adapter](ocuvera-integration.md) are implemented. The installed
 Ocuvera `.scr` passed playback, native-scene rotation, restart and cleanup for all

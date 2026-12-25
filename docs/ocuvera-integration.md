@@ -56,9 +56,40 @@ scene. This is bounded recovery from managed exceptions, not native-crash isolat
 Discovery and playback failures are recorded in
 `%LOCALAPPDATA%\ocuvera-screensaver\after-dark.log` (bounded rolling log).
 
-Current supported resources are embedded in the module and decoded by the shared
-runtime. No AD launcher, Windows DLL collection or external helper process is
-introduced. No proprietary files are copied into builds or publish output.
+The runtime decodes embedded resources and links the two guest DLLs needed
+by Aquatic Realm. No proprietary files are copied into builds or publish output.
+
+## Aquatic Realm
+
+In the configured collection, include `AQUA.AD` (or its identical
+`Aquatic Realm.ad.dll` copy), `AD_RSRC.DLL` and `WIN87EM.DLL`.
+A flat folder works, as does the original import layout below.
+
+```text
+collection/
+  AFTERDRK/AD20/AQUA.AD
+  WINDOWS/AD_RSRC.DLL
+  WINDOWS/SYSTEM/WIN87EM.DLL
+```
+
+The scan indexes the supported helper filenames and exact hashes before
+filtering module eligibility. Missing or mismatched helpers exclude only
+dependent originals. The actual files are checked again before guest startup.
+The DLLs run in the same guest as AQUA. No host DLL search path is involved.
+[The startup and shutdown traces](research/ad-rsrc-investigation.md#the-184-bytes)
+document the shared heap, original loading image and fixed controls.
+
+On December 24 the published x64 single-file saver passed the native check
+and offscreen playback, rotation to Whitney, restart and awaited shutdown
+for all 26 supported originals. Each launch had one passive secondary view
+of the primary bitmap. AQUA presented its loading image and completed
+with 742 releases, including four during unload, and zero live global
+blocks. Simulated overnight transitions returned from the original pool to
+Whitney at 06:00. A focused two-original run observed Whitney → Mountains
+→ Aquatic Realm → Whitney across the midnight, 03:00 and 06:00 transitions.
+Private reports are in `artifacts/aquatic-playback/staged-with-loading/report.json`
+and `artifacts/aquatic-playback/staged-pair/report.json`.
+This tests published code independently of the installation and idle activation.
 
 ## The lifetime invariant
 

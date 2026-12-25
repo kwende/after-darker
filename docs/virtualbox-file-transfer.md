@@ -79,6 +79,24 @@ supporting files of any extension. Do not force-add these inputs, extracted
 images, or virtual disks to Git. Public notes should contain factual findings
 and hashes rather than personal paths or proprietary file contents.
 
+## Optional Windows libraries
+
+If a future compatibility test calls for an installed Windows library, use
+the same powered-off, read-only procedure above. Copy only the selected files
+into a fresh ignored collection and preserve their guest paths. For example,
+the existing Windows 98 collection contains these two inputs.
+
+```text
+ad/windows98-2026-09-20/WINDOWS/AD_RSRC.DLL
+ad/windows98-2026-09-20/WINDOWS/SYSTEM/WIN87EM.DLL
+```
+
+Record the originating installation and full SHA-256 hashes together. Keep
+different installations separate. These paths describe local research inputs.
+The current player does not auto-load Windows libraries from this folder.
+No extra Windows files are required for existing supported profiles. See the
+[library selection decision](architecture.md#361-keep-original-win16-libraries-available-as-a-design-option).
+
 ## Preserve different versions and original identities
 
 The owner ran both the v2 and v3 installers in the guest and warned that an

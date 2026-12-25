@@ -12,15 +12,24 @@ larger boundaries and proof requirements, see [architecture](architecture.md).
 
 | Question | Start here |
 | --- | --- |
+| Where do I supply an exact DLL? | [GuestLibrary](../src/AfterDarker.Runtime/GuestLibrary.cs) validates the hash and resident name. Pass it in the session's `libraries` argument. |
+| Who decides between a guest export and C#? | [GuestLinker](../src/AfterDarker.Runtime/GuestLinker.cs) orders dependencies, assigns disjoint slots and gives [NeLoadPlan](../src/AfterDarker.Core/Ne/NeLoadPlan.cs) a far-address resolver. |
+| Where do the other DLLs start and stop? | [AfterDarkSession.Libraries](../src/AfterDarker.Runtime/AfterDarkSession.Libraries.cs) maps them before descriptor installation, runs startup in dependency order and WEP in reverse. |
+| Can LoadLibrary start another guest? | [Win16Api.LoadLibrary](../src/AfterDarker.Core/Win16/Win16Api.cs) looks up a name in [Win16ApiState](../src/AfterDarker.Core/Win16/Win16ApiState.cs). Only dependencies whose startup succeeded are visible. |
+| How can a DLL query its filename during startup? | [GuestModuleFiles](../src/AfterDarker.Runtime/GuestModuleFiles.cs) attaches a virtual path to each mapped instance. [GetModuleFileName](win16-implementations.md#guest-filenames) copies it into checked guest memory. |
+| Where does an absent INI setting get its value? | [Win16Api.GetPrivateProfileString](../src/AfterDarker.Core/Win16/Win16Api.cs) copies the caller's default using the [Win16 buffer and return rules](win16-implementations.md#private-profile-strings). |
+| How does a helper find its caller's resources? | [Win16ApiState](../src/AfterDarker.Core/Win16/Win16ApiState.cs) indexes heaps by DS. [FindResource](../src/AfterDarker.Core/Win16/Win16Api.Resources.cs) selects the catalog by the supplied instance. See the [trace and tests](research/ad-rsrc-investigation.md#shared-library-implementation). |
 | Where is a mocked call coordinated? | [Win16ImportGateway.Dispatch](../src/AfterDarker.Runtime/Calls/Win16ImportGateway.cs) |
 | Who reads arguments and removes the return frame? | [Win16Stack](../src/AfterDarker.Runtime/Calls/Win16Stack.cs) |
-| What is the stack's byte layout? | [FarPascalWordFrame](../src/AfterDarker.Core/Win16/FarPascalWordFrame.cs) |
+| What is the stack's byte layout? | [FarPascalWordFrame](../src/AfterDarker.Core/Win16/FarPascalWordFrame.cs) for Pascal and [Win16Stack](../src/AfterDarker.Runtime/Calls/Win16Stack.cs) for [far C calls](#far-c-calls). |
 | Why are DS, DI, CX, or AX assigned? | [Win16RegisterConvention](../src/AfterDarker.Runtime/Calls/Win16RegisterConvention.cs) and [LibraryStartupContext](../src/AfterDarker.Runtime/Calls/LibraryStartupContext.cs) |
 | Which import corresponds to this ordinal and signature? | [Win16Imports](../src/AfterDarker.Core/Win16/Win16Imports.cs) |
 | How do words become handles, signed coordinates, or pointers? | [Win16ApiDispatcher](../src/AfterDarker.Core/Win16/Win16ApiDispatcher.cs) and [Win16ArgumentReader](../src/AfterDarker.Core/Win16/Win16ArgumentReader.cs) |
 | What does the Windows method actually do? | [Win16Api](../src/AfterDarker.Core/Win16/Win16Api.cs) and [its implementation guide](win16-implementations.md) |
 | How do local allocation, handles, locks, freeing and reuse work? | [Win16LocalHeap](../src/AfterDarker.Core/Win16/Win16LocalHeap.cs) and the [heap walkthrough](win16-local-heap.md) |
+| What does LocalInit lock? | [Win16ApiState](../src/AfterDarker.Core/Win16/Win16ApiState.cs) keeps the [enclosing segment's lock count](win16-implementations.md#automatic-data-segment-locks) alongside its heap. |
 | How do global handles get storage? | [GuestGlobalBlocks](../src/AfterDarker.Core/Win16/GuestGlobalBlocks.Heap.cs) owns Win16 lifetime and reports `GlobalHeapSnapshot`. [IGuestSegmentPool](../src/AfterDarker.Core/Win16/GuestMemory16.cs) separates it from [selector reuse, GDT updates and page mapping](../src/AfterDarker.Runtime/SegmentedGuest.DataSegments.cs). |
+| What happens at byte 65,537? | [One handle across multiple segments](win16-implementations.md#one-handle-across-multiple-segments) and the [guest increment and access tests](../tests/AfterDarker.Tests/Conformance/MultiSegmentHeapTests.cs). |
 | Can I watch x86 write to an allocated block? | [Tutorial10LocalHeap](../src/AfterDarker.Tutorials/Lessons/Tutorial10LocalHeap.cs), F5 profile **Tutorial 10 - local heap and guest writes** |
 | Which heap does a local handle belong to? | [Win16CallContext](../src/AfterDarker.Core/Win16/Win16CallContext.cs) carries caller DS from the gateway; `Win16LocalHeap.RequireOwner` verifies it |
 | Where can I inspect live allocations? | [LocalHeapSnapshot](../src/AfterDarker.Core/Win16/LocalHeapSnapshot.cs), exposed by session and playback results |
@@ -30,11 +39,20 @@ larger boundaries and proof requirements, see [architecture](architecture.md).
 | Where are Zot!'s fixed blocks, clock gate and flash points defined? | [ZotProfile](../src/AfterDarker.Runtime/Modules/ZotProfile.cs), [ZotState](../src/AfterDarker.Runtime/Modules/ZotState.cs) and [evidence](research/zot-execution.md) |
 | Where are Hard Rain's drop records and square-pixel inputs? | [HardRainProfile](../src/AfterDarker.Runtime/Modules/HardRainProfile.cs), [HardRainState](../src/AfterDarker.Runtime/Modules/HardRainState.cs) and [evidence](research/hard-rain-execution.md) |
 | Where does Shapes accept its palette request and expose its original random state? | [ShapesProfile](../src/AfterDarker.Runtime/Modules/ShapesProfile.cs), [ShapesState](../src/AfterDarker.Runtime/Modules/ShapesState.cs) and [evidence](research/shapes-execution.md) |
+| How does a logical palette outlive its input buffer? | [Win16Api.Palettes](../src/AfterDarker.Core/Win16/Win16Api.Palettes.cs) decodes the guest structure. [Win16Drawing.Palettes](../src/AfterDarker.Core/Win16/Win16Drawing.Palettes.cs) owns the copied entries until DeleteObject. |
+| How does a guest recover the previous palette? | [SelectPalette](win16-implementations.md#palette-selection) returns the handle it replaces. [Win16DeviceContext](../src/AfterDarker.Core/Win16/Win16DeviceContext.cs) stores the selection and background flag. |
+| Which dimensions does GetDeviceCaps report? | [Win16Drawing](../src/AfterDarker.Core/Win16/Win16Drawing.cs) queries the display retained by [Win16DeviceContext](../src/AfterDarker.Core/Win16/Win16DeviceContext.cs) across bitmap selections. |
+| Who owns a GetDC(0) handle? | [Win16Drawing.ScreenDcs](../src/AfterDarker.Core/Win16/Win16Drawing.ScreenDcs.cs) gives each borrow independent state over the primary surface and retires it on ReleaseDC. |
 | Where are Spheres' palette policy, square-pixel aspect and shading-band observations? | [SpheresProfile](../src/AfterDarker.Runtime/Modules/SpheresProfile.cs), [SpheresState](../src/AfterDarker.Runtime/Modules/SpheresState.cs) and [evidence](research/spheres-execution.md) |
 | Where are Stained Glass's settings and original globals? | [StainedGlassProfile](../src/AfterDarker.Runtime/Modules/StainedGlassProfile.cs), [StainedGlassState](../src/AfterDarker.Runtime/Modules/StainedGlassState.cs) and [evidence](research/stained-glass-execution.md) |
 | Where are coordinate origins and raster mixing stored? | [Win16DeviceContext](../src/AfterDarker.Core/Win16/Win16DeviceContext.cs) owns per-DC state; [RasterMix](../src/AfterDarker.Core/Rendering/RasterMix.cs) names the 16 bitwise operations |
 | Where are guest RECTs moved, inflated and intersected? | [Win16Api.Rectangles](../src/AfterDarker.Core/Win16/Win16Api.Rectangles.cs) uses checked guest memory, signed words and alias-safe reads |
 | Where do explicit brushes and SetPixel paint? | [Win16Drawing.Brushes](../src/AfterDarker.Core/Win16/Win16Drawing.Brushes.cs) separates API behavior from [PixelSurface.Brushes](../src/AfterDarker.Core/Rendering/PixelSurface.Brushes.cs) |
+| Why do measurement and drawing agree? | [StatusFont](../src/AfterDarker.Core/Rendering/StatusFont.cs) supplies the cell metrics. [TextAlignment16](../src/AfterDarker.Core/Win16/TextAlignment16.cs) places the run. [Win16Drawing](../src/AfterDarker.Core/Win16/Win16Drawing.Colors.cs) updates the current position after successful output. |
+| Who transfers the packed pixels? | [Win16Api.BitmapBits](../src/AfterDarker.Core/Win16/Win16Api.BitmapBits.cs) checks the owned handle and guest range. [PixelSurface.BitmapBits](../src/AfterDarker.Core/Rendering/PixelSurface.BitmapBits.cs) shares the GetObject stride and packs 24-bit colors or one-bit masks. The original helper mirrors sprites. |
+| Where is the explicit one-bit format checked? | [Win16Api.CreateBitmap](../src/AfterDarker.Core/Win16/Win16Api.Bitmaps.cs) checks the planes, depth and null pointer before calling [CreateBlankBitmap](../src/AfterDarker.Core/Win16/Win16Drawing.Bitmaps.cs). |
+| Which depth does a compatible bitmap get? | [Win16Drawing.Bitmaps](../src/AfterDarker.Core/Win16/Win16Drawing.Bitmaps.cs) records the current DC format with its allocation. [Win16DeviceContext.CopyDib](../src/AfterDarker.Core/Win16/Win16DeviceContext.cs) guards one-bit writes. |
+| How do two guest pointers turn into a bitmap? | [Win16Api.StretchDIBits](../src/AfterDarker.Core/Win16/Win16Api.Bitmaps.cs) reads the header and packed rows. [DibBitmapDecoder](../src/AfterDarker.Core/Rendering/DibBitmapDecoder.cs) decodes the colors before [Win16Drawing](../src/AfterDarker.Core/Win16/Win16Drawing.Blits.cs) applies the DC's origin and clip. |
 | Where does BitBlt preserve overlapping source pixels? | [Win16Drawing.Blits](../src/AfterDarker.Core/Win16/Win16Drawing.Blits.cs) validates DCs/ROP; [PixelSurface.Blit](../src/AfterDarker.Core/Rendering/PixelSurface.Blit.cs) snapshots and clips the copy |
 | Who owns off-screen bitmaps and temporary memory DCs? | [Win16Drawing.Bitmaps](../src/AfterDarker.Core/Win16/Win16Drawing.Bitmaps.cs) separates pixel storage from DC selection and enforces ownership/capacity; [Gravity's guide](research/gravity-execution.md) follows their lifetimes |
 | How do masks combine bitmap, brush and destination pixels? | [BitmapRasterOperation](../src/AfterDarker.Core/Rendering/BitmapRasterOperation.cs) names the ROP3 encodings; [PixelSurface.Blit](../src/AfterDarker.Core/Rendering/PixelSurface.Blit.cs) combines pixels and [PixelSurface.Pattern](../src/AfterDarker.Core/Rendering/PixelSurface.Pattern.cs) implements PATCOPY |
@@ -46,9 +64,10 @@ larger boundaries and proof requirements, see [architecture](architecture.md).
 | Who writes the shared SDK record layout for newer modules? | [StandardModuleRecords](../src/AfterDarker.Runtime/Modules/StandardModuleRecords.cs); profiles supply the meanings of its four control words |
 | Who runs and resumes machine code? | [SegmentedGuest.RunUntil](../src/AfterDarker.Runtime/SegmentedGuest.cs) |
 | Where is the instruction budget chosen? | [ModuleProfile.InstructionLimit](../src/AfterDarker.Runtime/Modules/ModuleProfile.cs) supplies the default. [PenroseProfile](../src/AfterDarker.Runtime/Modules/PenroseProfile.cs) raises it for geometry generation. [AfterDarkSession](../src/AfterDarker.Runtime/AfterDarkSession.cs) passes the chosen value to the CPU. |
+| How can a test inspect an unsupported import? | [AfterDarkSession diagnostics](../src/AfterDarker.Runtime/AfterDarkSession.Diagnostics.cs) can read a known Pascal frame and copy checked guest bytes and inspect detached DC or owned bitmap pixels only while faulted, before disposal. See the [mask captures](research/ad-rsrc-investigation.md#the-monochrome-masks). |
 | What do the register snapshots mean? | [SegmentedGuest diagnostics](../src/AfterDarker.Runtime/SegmentedGuest.Diagnostics.cs) |
 | How do we make the initial call into the DLL? | [GuestCallerBuilder](../src/AfterDarker.Runtime/Calls/GuestCallerBuilder.cs) |
-| How does a DOS interrupt differ from an imported call? | [DosInterruptDispatcher](../src/AfterDarker.Runtime/Calls/DosInterruptDispatcher.cs) and [DOS source reference](research/dos-source-reference.md) |
+| Who answers software interrupts? | [GuestInterruptDispatcher](../src/AfterDarker.Runtime/Calls/GuestInterruptDispatcher.cs) owns the [guest vector table](research/dos-source-reference.md#win87em-and-interrupt-vectors) and routes BIOS [time](../src/AfterDarker.Core/Win16/BiosClock.cs), DOS [date/time](../src/AfterDarker.Core/Win16/DosClock.cs) and [version](../src/AfterDarker.Core/Win16/DosVersion.cs). |
 | Who chooses host-record and stack addresses? | [SessionMemoryLayout](../src/AfterDarker.Runtime/SessionMemoryLayout.cs) |
 | How does Starry Night run from an EXE? | [StarryNightProfile](../src/AfterDarker.Runtime/Modules/StarryNightProfile.cs) provides the embedded dispatcher contract. [AfterDarkSession](../src/AfterDarker.Runtime/AfterDarkSession.cs) supplies SS and DGROUP together. |
 | Where are the x87 sites, resident tables and region differences explained? | [Five original modules](research/five-originals.md) links the measured paths to their loader and service behavior. |
@@ -118,10 +137,38 @@ It leaves registers unchanged and returns words in source order.
 and arguments. It does not erase memory. AX/DX results are a separate concern,
 handled first by `WriteReturnRegisters`. Void functions preserve those registers.
 
-The source-ordered words still need interpretation: a far pointer is selector
+For Pascal, the source-ordered words still need interpretation. A far pointer is selector
 then offset; a DWORD is high word then low word. `Win16ArgumentReader` groups
 each pair as one parameter and interprets signed coordinates without changing
 their bits.
+
+### Far C calls
+
+For [wsprintf](win16-implementations.md#wsprintf), the import binding
+specifies C order, eight **fixed** argument bytes and a variable tail.
+Here is the stack of [AD_RSRC's first call](research/ad-rsrc-investigation.md#the-sea-floor-bitmap).
+
+```text
+Increasing addresses within SS
+SP + 0   saved IP
+SP + 2   saved CS
+SP + 4   destination offset     <- first parameter
+SP + 6   destination selector
+SP + 8   format offset
+SP + A   format selector
+SP + C   700                    <- first variable word
+
+gateway RETF     SP = old SP + 4
+guest ADD SP,10  SP = old SP + 4 + 10
+```
+
+`Win16Stack` reads the fixed words in increasing address order.
+`Win16ArgumentReader` assembles each pair low word first. For a variadic
+binding, `Win16ImportGateway` supplies a checked word reader through the
+call context. Each format conversion that needs a word advances that
+reader. Only consumed words enter the trace. The reader checks the guest
+stack ceiling on each request. A C frame carries no count of the arguments
+actually pushed, so the format still has to agree with the caller.
 
 ## Register assignments have different reasons
 
@@ -141,16 +188,18 @@ mocked API. The DLL's own instructions still execute.
 | API word result: AX | Return a word value to the guest. |
 | API DWORD/far pointer result: DX:AX | Return high and low words in their prescribed registers. |
 | GlobalLock also sets CX | Supply its additional selector result. |
+| GlobalHandle returns DX:AX | DX repeats the selector, AX recovers the HGLOBAL via [HandleFor](../src/AfterDarker.Core/Win16/GuestGlobalBlocks.Heap.cs). See the [original helper round trip](research/ad-rsrc-investigation.md#movable-filename-buffer). |
 | Far return: CS, IP, SP | Restore control flow and remove arguments. |
 
 AX is not assigned fabricated success before DLL startup. The original DLL
 returns it. `GuestCallerBuilder` emits a real CALL FAR and memory store of the
 returned AX; the host later compares the register and stored values.
 
-DOS INT 21h is different. Unicorn advances IP without pushing an interrupt
-frame; `SegmentedGuest` verifies that observed contract. `DosInterruptDispatcher`
-updates date/time result registers without RETF or IRET. Separate conformance
-tests preserve this distinction.
+For BIOS INT 1Ah and DOS INT 21h, Unicorn advances IP without pushing an
+interrupt frame. `SegmentedGuest` verifies that contract. `GuestInterruptDispatcher`
+writes only the requested service's result registers. No RETF or IRET is needed.
+See the [interrupt tests](../tests/AfterDarker.Tests/Conformance/DosInterruptTests.cs)
+and [DOS source reference](research/dos-source-reference.md#ad_rsrc-and-the-dos-version).
 
 ## Drawing state and pixels
 
@@ -251,7 +300,12 @@ See [Puzzle](research/puzzle-execution.md) and [the archived native decision](re
 ## Ocuvera consumer boundary
 
 - `SupportedModules.Artifacts` / `SupportedArtifact`: canonical original identities.
-- `AfterDarkLibrary`: bounded off-thread discovery, deduplication, load-time hash validation.
+- `AfterDarkLibrary` pairs modules with `SupportedArtifact.RequiredLibraries`
+  after bounded discovery. `ReadForPlayback` verifies all files again.
+- [AquaticRealmProfile](../src/AfterDarker.Runtime/Modules/AquaticRealmProfile.cs)
+  selects controls, loading image and budgets. [DLL unload](../src/AfterDarker.Runtime/AfterDarkSession.Libraries.cs)
+  hands the returning DLL's code selectors to [the heap](../src/AfterDarker.Core/Win16/GuestGlobalBlocks.Heap.cs)
+  for GMEM_SHARE cleanup after WEP.
 - `AfterDarkPlayer`: one worker/mailbox with observable completion and awaited stop.
 - In Ocuvera, `Modules/AfterDark/AfterDarkModule.cs` owns the original shuffled bag;
   `AfterDarkScene.cs` owns the UI bitmap and player lifetime.

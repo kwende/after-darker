@@ -50,11 +50,12 @@ exercise argument decoding, returns and stack restoration.
 
 TextOut validates up to 256 bytes before drawing and never searches for a
 terminator. The [hand-drawn font](../../src/AfterDarker.Core/Rendering/StatusFont.cs)
-covers Latin A–Z, a–z, space, period and colon. Other characters fail before
+covers Latin A–Z, a–z, space, comma, period and colon. Other characters fail before
 any partial output. Cells are 7×14 with doubled source rows. This is a host
 adaptation of the lettering. The [software raster](../../src/AfterDarker.Core/Rendering/PixelSurface.Text.cs)
-uses left/top alignment, DC colors, background mode, origin and clip.
-It preserves the current position. No native font or hardcoded message
+uses DC colors, background mode, origin and clip. Mountains uses the
+[default alignment](../win16-implementations.md#text-layout), left/top
+with no current position update. No native font or hardcoded message
 is required.
 
 A rectangle traced twice in the same direction distinguishes the two fill

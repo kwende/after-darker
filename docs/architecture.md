@@ -150,19 +150,25 @@ The first dynamic selector is 0108h. Static mapping rejects overlap with
 either reserved range.
 
 At a stopped import boundary, the [data segment pool](../src/AfterDarker.Runtime/SegmentedGuest.DataSegments.cs)
-maps zeroed pages, writes the requested inclusive limit and reloads data
-registers that still hold a reused selector. The base stays fixed. Freeing
-clears the entry and unmaps the pages before recycling the slot. At most
+finds the first consecutive run large enough for the whole request. Each
+slot points to one common owner. A single native mapping covers all the
+pages. The pool zeroes the slices, writes each inclusive limit and reloads
+data registers that still hold a reused selector. The base stays fixed.
+Only the first selector can release the run. Freeing checks that no member
+is the active stack, clears all its descriptors and unmaps the pages. At most
 16 MiB of these page-rounded mappings can be live in one guest. Pool capacity
 and the byte budget are host policy. Guest loads and stores in this arena have
 an additional range check because Unicorn 2.1.3 allowed a read in mapped page
 padding past the descriptor limit. Host copies use checked selector translation.
 An old numeric selector can identify a new allocation after reuse.
 
-The [Win16 contract](win16-implementations.md#fixed-global-allocations) owns
-the mapping from handle to guest pointer. Only the fixed allocation class
-requires equality between handle and selector. The machine layer never
-interprets Win16 flags. Successful shutdown requires no guest-owned blocks.
+The [Win16 contract](win16-implementations.md#global-allocations) owns the
+mapping from handle to guest pointer. Fixed handles equal their first selector.
+Movable handles use a distinct guest token. GlobalLock resolves either form
+through one registry. GlobalHandle reverses any live member selector back to its
+handle. The data segment pool always keeps the bytes in place and never
+interprets Win16 flags. All images in one guest share the same heap.
+Successful shutdown requires no guest-owned blocks.
 
 `AfterDarker.Runtime.MondrianSession` now owns that persistent execution state
 explicitly. Construction loads/maps; `Initialize` executes startup and the two
@@ -180,10 +186,14 @@ Each `ModuleProfile<TState>.InstructionLimit` bounds one invocation. It
 defaults to 50,000 visits. `AfterDarkSession` accepts an explicit override for
 diagnostics. `SegmentedGuest` rejects values outside 1–8,000,000 and counts
 across all resumes from imports and DOS interrupts. [Penrose](research/penrose-regions.md)
-alone uses the upper bound for bursts of geometry generation. Its 4,096
+uses the upper bound for bursts of geometry generation. Its 4,096
 service exits, three-second native slice and five-second accumulated native
-time checks remain independent. These are execution guards, not a frame rate
-or a wall-clock guarantee. A requested stop lets the active guest call
+time checks remain independent. Ordinary per-call budgets are unchanged.
+Only the [Aquatic Realm profile](research/ad-rsrc-investigation.md#mirrored-sprites-and-swimming-fish)
+opts into 8,192 service exits and 15 seconds of accumulated native time
+during INITIALIZE. It keeps the one-second slice limit and its existing
+7,500,000 instruction limit. These limits bound guest work independently
+of frame pacing. A requested stop lets the active guest call
 return before CLOSE and any WEP.
 
 `CopyPixelsTo`
@@ -233,7 +243,7 @@ code, not yet a general CPU adapter or Win16 ABI layer. See [testing](testing.md
 
 The import gateway translates guest calls into typed host operations.
 
-At load time, an imported NE relocation such as:
+For a call implemented by the host, a relocation such as
 
 ```text
 module: GDI
@@ -241,7 +251,7 @@ target: ordinal for LineTo
 source: far-call operand in module code segment
 ```
 
-is resolved to a host-owned synthetic far address:
+resolves to a host-owned synthetic far address.
 
 ```text
 HOST_GATEWAY_SELECTOR:thunkOffset
@@ -272,7 +282,7 @@ guest executes CALL FAR gateway:offset
     -> ABI layer reads arguments from guest SS:SP
     -> host handler executes
     -> ABI layer writes AX or DX:AX and any guest-memory outputs
-    -> runtime simulates RETF plus Pascal argument cleanup
+    -> runtime simulates RETF n for Pascal or RETF for C
     -> guest execution resumes after the original call
 ```
 
@@ -301,6 +311,8 @@ lesson-local rather than introducing a production adapter prematurely.
 The compatibility layer must explicitly model:
 
 - Win16 Pascal parameter order and callee stack cleanup.
+- [C argument order and caller cleanup](runtime-code-map.md#far-c-calls),
+  including checked access to variable arguments for USER #420.
 - 16-bit scalar signedness and structure packing.
 - 32-bit values returned through `DX:AX` where appropriate.
 - Near and far pointers.
@@ -319,6 +331,12 @@ LocalAlloc/Lock/Unlock/Free manage slices of mapped guest memory. Caller DS is
 an explicit `Win16CallContext` input, separate from the Pascal arguments.
 Fixed handles are near offsets; movable handles resolve through per-guest host
 metadata. Ordinary x86 writes touch the backing memory directly through Unicorn.
+
+Successful LocalInit also takes one [lock on the enclosing DGROUP](win16-implementations.md#automatic-data-segment-locks).
+Win16ApiState stores that count beside each initialized heap. LockSegment
+and UnlockSegment operate on the explicit selector or the caller's DS for
+FFFFh. Reaching zero leaves the guest mapping and local allocations intact.
+These locks may span lifecycle calls independently of resident host borrows.
 
 Lasers, Magic, String Theory and Zot! opt into reserving a full 64-KiB automatic data segment before execution,
 allowing allocator growth beyond its initial 1-KiB heap without changing selectors.
@@ -350,10 +368,86 @@ relocation source.
 The supported API surface grows from target-module evidence. It should not be
 filled speculatively with incomplete approximations.
 
+### 3.6.1 Keep original Win16 libraries available as a design option
+
+The December 24 decision keeps the choice of implementation in the import
+resolver. A module name identifies the dependency. It does not decide who
+implements it. Use the same [NE resolver](../src/AfterDarker.Core/Ne/NeLoadPlan.cs)
+for a Berkeley helper and a user-supplied Windows library.
+
+- A guest code export resolves to its relocated selector and offset in the
+  same guest. The original code performs the return and stack cleanup.
+- A host service resolves to a typed gateway entry. Imports of constants or
+  data need their actual value or address. Unknown targets fail symbolically.
+
+The [shared library implementation](research/ad-rsrc-investigation.md#shared-library-implementation)
+supports explicit, statically linked DLLs. `AfterDarkLibrary` pairs each
+eligible original with all its pinned dependency paths after the scan ends.
+`ReadForPlayback` rechecks the bytes. `SupportedModules.Open` also checks
+the required set for callers supplying their own `GuestLibrary` objects.
+Only then does `AfterDarkSession` receive the selected images. The [linker](../src/AfterDarker.Runtime/GuestLinker.cs)
+chooses one provider per imported module. A supplied dependency must resolve
+every requested code export. Cycles, unused inputs and duplicate identities
+fail before execution. All images share a single gateway registry and the
+existing managed renderer. Four of the 32 static selector slots belong to
+the host. Each image retains the 16-segment preparation limit.
+
+Each dependency gets its own data, optional declared local heap and resource
+catalog. The normal case uses automatic DGROUP. The verified [WIN87EM](research/ad-rsrc-investigation.md#original-win87em)
+build selects its sole data segment explicitly. Its header requests no automatic
+data, heap or shared-data prologues. Both cases use the data selector for
+HINSTANCE. A single guest owns global handles, the stack and the drawing state.
+
+The [guest file mapping](../src/AfterDarker.Runtime/GuestModuleFiles.cs)
+gives the root and dependencies virtual DOS filenames when mapped. An
+instance can query its own filename through KERNEL #49 during startup.
+Only the guest-visible name is returned. No host directory is consulted.
+
+The guest has no private INI files. A named [GetPrivateProfileString](win16-implementations.md#private-profile-strings)
+lookup copies the caller's default. The gateway treats the filename as
+guest data and never passes it to the host filesystem or registry.
+
+Initialize dependencies first. Publish each instance by resident name only
+after successful startup. KERNEL #95 LoadLibrary can then return that same
+instance to a consumer. Static references pin the images for the session.
+The gateway cannot start a loader, touch the filesystem or re-enter guest
+startup. After the root closes, withdraw each name before its WEP in reverse
+order. Once each WEP returns success the loader [reclaims remaining shared
+blocks](win16-implementations.md#module-owned-global-memory) allocated by
+that image's code. The final heap check still requires zero live blocks.
+A fault forbids further calls into guest code. Dynamic-only DLLs,
+usage-count based unloading and arbitrary Windows dependencies remain outside
+this implementation.
+
+If several savers would require a substantial new Windows subsystem, compare
+that work with running the original library and supporting its dependencies.
+Use a specific failing call and a matching local binary. Trace initialization,
+the call, observable results and cleanup under the existing execution limits.
+Count the extra services and shared state the binary requires. In particular,
+each handle must have one owner that every consumer understands. Internal calls
+within a library can bypass our import resolver. A guest drawing function
+cannot assume it understands a device context allocated by our C# service.
+
+Choose any guest dependency explicitly by verified identity in a
+[private collection](virtualbox-file-transfer.md#optional-windows-libraries).
+Keep the files outside Git and published packages. Their presence alone must
+never alter playback. Run guest instructions inside the emulator. No lookup
+in the modern host's system directories or native loading is needed.
+
 ### 3.7 GDI-compatible surface
 
 After Dark passes an HDC, not a raw framebuffer. The module may create and
 select objects and issue stateful drawing operations.
+
+Each DC keeps its underlying guest display separate from its current drawing
+target. [GetDeviceCaps](win16-implementations.md#display-capabilities) reports
+that display's dimensions and color format even when a memory DC selects a
+smaller bitmap. Presentation scaling and mirroring leave these values unchanged.
+
+[GetDC(0)](win16-implementations.md#common-screen-dcs) borrows a fresh DC
+over the same display. ReleaseDC retires only that borrow. The guest owns
+no desktop windows. The session checks for unreleased screen DCs after the
+last library WEP, independently of memory DCs and the permanent host HDC.
 
 The host device context therefore needs at least:
 
@@ -362,6 +456,7 @@ target surface
 current pen and brush
 current drawing position
 text/background colors and modes when required
+bitmap stretch mode (one per DC, retained across bitmap selections)
 clipping region
 raster operation
 viewport/window origins when required
@@ -371,7 +466,7 @@ selected bitmap, palette, or font when required
 The first backend is now `PixelSurface`, a deterministic RGB8 software surface.
 `Win16Drawing` registers guest HDC identities with persistent surfaces, identity
 coordinates and a full-surface clip. Shared `Win16Api` supplies SetRect,
-GetStockObject (black brush only), FillRect and InvertRect. `PngWriter` uses
+GetStockObject, FillRect and InvertRect. `PngWriter` uses
 .NET zlib and a small RGB8 PNG encoder; no image dependency or native rendering
 API is used in production. Modern Windows PatBlt is a test-only raster oracle.
 Tutorial 09 runs original Mondrian BLANK/DRAWFRAME into this backend; broader
@@ -393,9 +488,18 @@ null pens and Rectangle drawing with native-tested bounds. Stock objects never
 consume owned capacity; a brush cannot be deleted while selected into any HDC.
 The runtime reports brush ownership and checks it at shutdown. `Win16Color`
 extracts RGB components from RGB/PALETTERGB colors under the owner's approved
-true-color policy; indexed palettes remain unsupported. Shapes' BLANK request
+true-color policy. Shapes' BLANK request
 is accepted explicitly by its profile without creating palette state. Ellipse
 filling retains its documented software approximation.
+
+[AD_RSRC](research/ad-rsrc-investigation.md#logical-palette-lifetime) requires
+an owned logical palette before drawing. CreatePalette copies a checked
+LOGPALETTE and its entry flags into per-guest GDI storage. The caller may
+immediately free the source buffer. [SelectPalette](win16-implementations.md#palette-selection)
+exchanges the logical palette handle on one DC, initially DEFAULT_PALETTE.
+DeleteObject releases an owned palette once no DC selects it. Creating
+and selecting a palette leave RGB pixels unchanged. Palette realization,
+animation and indexed-color drawing remain unsupported.
 
 A deterministic software surface remains the preferred backend. Pixel-exact tests
 are easier when antialiasing, GPU drivers, DPI, and presentation timing are not
@@ -621,9 +725,22 @@ model with per-DC window origins and ROP2. Logical coordinates remain signed
 Win16 words; translation and clipping use wider host arithmetic. Selected pen
 and brush drawing combines source and destination colors once per covered pixel.
 Explicit-brush FillRect/FrameRect and SetPixel instead write their colors directly.
-SRCCOPY BitBlt takes source and destination DC state and snapshots its source
-before writing, so overlapping self-copies cannot smear their input. These
-mechanisms belong to Core; module profiles only supply identity, controls and
+BitBlt snapshots its source for self-copies so overlapping writes cannot
+smear the input. Distinct surfaces and [1:1 StretchDIBits](win16-implementations.md#stretchdibits)
+use the same clipped copy loop with independent source storage.
+[Compatible bitmap depth](win16-implementations.md#compatible-bitmaps)
+comes from the selected bitmap on memory DCs. A monochrome mask is part
+of color sprite composition. Its guest format survives DC deletion.
+[CreateBitmap](win16-implementations.md#createbitmap) supplies the format
+directly and uses the same pool for an empty one-bit allocation.
+[GetBitmapBits and SetBitmapBits](win16-implementations.md#bitmap-bits)
+use the same WORD-aligned stride as GetObject. AD_RSRC reads device rows
+into guest memory, reflects each row and writes to a second bitmap.
+The software surface only converts between packed rows and internal RGB.
+[Text layout](win16-implementations.md#text-layout) keeps alignment on the DC.
+GetTextExtent and TextOut share logical cell metrics. Only the raster step
+applies the window origin and clips to the surface.
+These mechanisms belong to Core. Module profiles only supply identity, controls and
 observations. Width-three lines and ellipse strokes are documented software
 approximations. No module-specific drawing backend or new host interface is needed.
 
@@ -652,6 +769,13 @@ Its profile now captures the image after the first InvertRect at `S2:02EB`,
 using the shared mechanism below and an explicit 80-ms live hold. The second
 inversion and subsequent rain updates execute normally; the completed frame
 restores normal presentation. Guest countdown and completed pixels are unchanged.
+
+[Aquatic Realm](research/ad-rsrc-investigation.md#the-184-bytes)
+captures its own spawning message during INITIALIZE through an opt-in
+TextOut checkpoint. The worker publishes the borrowed RGB image by copy
+with zero draw calls and no additional pause. After BLANK, the regular
+frame stream replaces it. Stopping during setup still waits for the
+guest to return before cleanup.
 
 [Zot!](research/zot-execution.md) now opts into such a policy. It draws and
 erases lightning within one DRAWFRAME. Its hash-specific profile names two

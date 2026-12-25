@@ -12,14 +12,14 @@ the remaining original modules still retain their existing scope.
 
 ## Current position
 
-On December 23, **20 of 26 selections** ran in After Darker and passed
+On December 24, **21 of 26 selections** ran in After Darker and passed
 local playback, rotation, restart and shutdown in the published Ocuvera
-single-file saver using offscreen windows. The six
+single-file saver using offscreen windows. The five
 remaining selections have identified artifacts and unresolved compatibility
 work. See the [five new profiles and their evidence](../research/five-originals.md)
 and [integration record](../ocuvera-integration.md).
 
-The runtime supports **25 originals in total**. Can of Worms, Punch Out, Puzzle,
+The runtime supports **26 originals in total**. Can of Worms, Punch Out, Puzzle,
 Warp and Zot! are outside the fixed list. Warp was added as an optional original
 alongside this batch. It leaves the approved 26 selections unchanged.
 
@@ -35,7 +35,7 @@ It preserves the owner's order; order is not a mandated implementation sequence.
 | 1 | Starry Night | `ADW30.EXE` embedded `MODULE` | **Supported** with skyline, stars and XOR sprite |
 | 2 | Rose | `AD30/ROSE.AD` | **Supported** with two named raw tables |
 | 3 | Spheres | `AD30/SPHERES.AD` | **Supported**: shaded color spheres, clearing after 100 spheres |
-| 4 | Aquatic Realm | `AD20/AQUA.AD` | Unimplemented; prior loader barrier: additive relocation |
+| 4 | Aquatic Realm | `AD20/AQUA.AD` | **Supported** with [AD_RSRC and WIN87EM](../research/ad-rsrc-investigation.md#the-184-bytes). Verified fish, mirrored sprites, live playback and DLL cleanup. |
 | 5 | Clocks | `AD20/CLOCKS.AD`; `AD30/CLOX3.AD` is an alternative version | Unimplemented; prior loader barrier: additive relocation |
 | 6 | Down the Drain | `AD20/DRAINO.AD` | **Supported** over a generated color pattern |
 | 7 | Fade Away | `AD20/FADE.AD` | **Supported**: Radar effect over a white image |
@@ -126,7 +126,8 @@ GlobalAlloc in Penrose, CreatePalette in Vertigo and keyboard/text services
 in Mountains after retaining x87 sites. Penrose now uses the shared heap,
 polygon regions and its own instruction budget. Mountains now reuses the
 polygon scanlines and has per-DC fill mode, status text and a no-input policy.
-Aquatic Realm, Clocks, Globe and Marbles share the separate AD_RSRC question.
+Aquatic Realm now runs with AD_RSRC and WIN87EM. Clocks, Globe and Marbles
+link to those same guest libraries. Their runtime requirements still need testing.
 Flying Toasters Pro still has a loader barrier.
 
 For the remaining choices, focus tracing and shared-service work on these names.

@@ -10,6 +10,13 @@ The previous guest shuts down before the new one starts. Unsupported files or
 versions are rejected by their content hash before stopping an active guest.
 Stop lets you change speed and Run a fresh guest. No original modules are distributed.
 
+For [Aquatic Realm](research/ad-rsrc-investigation.md#the-184-bytes),
+select `AFTERDRK/AD20/AQUA.AD` in a collection containing `WINDOWS/AD_RSRC.DLL`
+and `WINDOWS/SYSTEM/WIN87EM.DLL`. You can also place all three verified files
+in one directory. The player checks the helpers before replacing a running
+guest. Fixed controls and silent playback apply. The original spawning message
+is visible during sprite preparation. The first completed BLANK replaces it.
+
 [Mountains](research/mountains.md) runs the original Earth view with complexity 3
 and zoom 50. Its generic speed control is disabled. The module displays a
 status line, builds the terrain, then holds the finished landscape between
