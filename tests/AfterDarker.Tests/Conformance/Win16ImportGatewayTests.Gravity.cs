@@ -10,10 +10,10 @@ public sealed partial class Win16ImportGatewayTests
     {
         using var setup = new Probe();
         var code = new List<byte> { 0xBA, 0x78, 0x56 }; // Known DX survives every WORD reply.
-        string[] names = ["ADWOPENSOUND", "ADWLOADSOUNDRESOURCE", "ADWSOUNDASYNCCAP", "ADWSETSOUNDMODE", "ADWPLAYSOUND", "ADWCLOSESOUND", "ADWFREESOUND"];
-        ushort[][] arguments = [[], [DllData, Data, 0xFFF], [], [0, 0x20], [0], [2], [0]];
-        // No device means Load fails without dereferencing even this invalid
-        // resource string. No phantom HSOUND is created for the later calls.
+        string[] names = ["ADWOPENSOUND", "ADWLOADSOUNDRESOURCE", "ADWLOADSOUNDFILE", "ADWSOUNDASYNCCAP", "ADWSETSOUNDMODE", "ADWPLAYSOUND", "ADWCLOSESOUND", "ADWFREESOUND"];
+        ushort[][] arguments = [[], [DllData, Data, 0xFFF], [0xDEAD, 0xFFFE], [], [0, 0x20], [0], [2], [0]];
+        // No device means Load fails without dereferencing the invalid
+        // resource and file strings. No phantom HSOUND is created for the later calls.
         for (int index = 0; index < names.Length; index++)
         {
             setup.EmitCall(code, names[index], arguments[index]);

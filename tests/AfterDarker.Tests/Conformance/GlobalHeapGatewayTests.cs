@@ -56,6 +56,22 @@ public sealed partial class Win16ImportGatewayTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void CachedPageRejectsCpuAccessThroughAReleasedSelector(bool write)
+    {
+        using var setup = new Probe(reuseSmallBlockPages: true);
+        var code = new List<byte>();
+        setup.EmitCall(code, "GlobalAlloc", 0x40, 0, 60);
+        code.AddRange([0x8E, 0xC0, 0x50]); // MOV ES,AX then PUSH AX for GlobalFree.
+        setup.EmitCall(code, "GlobalFree");
+        code.AddRange([0x26, write ? (byte)0xA3 : (byte)0xA1, 0, 0]);
+        var error = Assert.Throws<InvalidOperationException>(() => setup.Run(code));
+        StringAssert.Contains(error.Message, write ? "Invalid heap write" : "Invalid heap read");
+        Assert.AreEqual(1, setup.Guest.IdlePageCount);
+    }
+
+    [TestMethod]
     [DataRow(false, false)]
     [DataRow(true, false)]
     [DataRow(false, true)]

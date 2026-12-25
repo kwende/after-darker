@@ -26,6 +26,8 @@ FarPointer16 GlobalLock(ushort handle);
 ushort GlobalUnlock(ushort handle);
 ushort CreatePalette(FarPointer16 logicalPalette);
 ushort SelectPalette(ushort hdc, ushort palette, bool forceBackground);
+void AnimatePalette(ushort palette, ushort first, ushort count, FarPointer16 source);
+bool Pie(ushort hdc, Rectangle16 bounds, Point16 start, Point16 end);
 ushort GetDC(ushort hwnd);
 bool ReleaseDC(ushort hwnd, ushort hdc);
 short GetDeviceCaps(ushort hdc, short index);
@@ -57,7 +59,9 @@ not yet been placed into CPU registers.
 | --- | --- |
 | GetVersion | Returns the version supplied by the host. |
 | GetWinFlags | KERNEL #132 takes no arguments and returns the session's [Windows capability flags](research/ad-rsrc-investigation.md#windows-flags-and-the-next-load-request) in DX:AX. |
-| LoadLibrary | KERNEL #95 accepts a checked far pointer to an ANSI name. Returns an already started [guest dependency](research/ad-rsrc-investigation.md#original-win87em) in AX, 2 for an absent file or 3 for paths. Pascal cleanup removes four argument bytes. No host lookup or dynamic mapping. |
+| LoadLibrary | KERNEL #95 accepts a checked far pointer to an ANSI name. Returns a started [dependency](research/ad-rsrc-investigation.md#original-win87em) or [GDI/USER instance](research/marbles.md#compatibility-model) in AX, 2 for an absent file, 3 for paths or 8 on system segment exhaustion. Pops four bytes. No host lookup. |
+| FreeLibrary | KERNEL #96 consumes one instance WORD and releases an explicit reference. Void preserves AX and DX. The underlying image stays pinned. |
+| GlobalSize | KERNEL #20 consumes one handle WORD and returns the entire block length in DX:AX, or zero for unknown or retired handles. |
 | GetModuleFileName | KERNEL #49 takes an instance WORD, a writable far pointer and a signed capacity WORD. Returns the copied character count in AX and pops eight argument bytes. [AD_RSRC uses its own instance during startup](research/ad-rsrc-investigation.md#filename-and-palette-setup). |
 | wsprintf | USER #420 takes two far pointers and variable words. [C calling convention](runtime-code-map.md#far-c-calls), character count in AX, caller cleanup. |
 | GetPrivateProfileString | KERNEL #128 reads a [named guest setting](#private-profile-strings). Five far pointers and one signed size occupy 22 argument bytes. The result goes in AX. |
@@ -79,8 +83,8 @@ not yet been placed into CPU registers.
 | PtInRect | Reads a checked guest RECT and tests a signed by-value POINT; left/top inclusive, right/bottom exclusive. Empty/inverted rectangles return false. |
 | FillRect / FrameRect | Use the explicit brush to fill or border a clipped rectangle, independently of the selected brush and ROP2. |
 | InvertRect | Resolves the HDC; inverts the clipped rectangle's RGB bits. |
-| CreatePen | Allocates a bounded, reusable guest identity retaining solid RGB color and width 0–3. Width zero becomes one. |
-| CreateSolidBrush | Allocates a bounded guest brush using RGB/PALETTERGB components directly; palette-index colors fail before allocation. |
+| CreatePen | Allocates a bounded, reusable guest identity retaining RGB or PALETTEINDEX and width 0–3. Width zero becomes one. |
+| CreateSolidBrush | Allocates a bounded guest brush with direct RGB/PALETTERGB or an index resolved against the drawing DC. |
 | SelectObject | Selects a supported pen/brush/bitmap into its own HDC slot and returns the previous object of that kind. A bitmap requires a memory DC and cannot be selected by two DCs. |
 | CreatePalette | GDI #360 takes a far pointer to a [logical palette](#logical-palettes), returns HPALETTE in AX and removes four argument bytes. |
 | SelectPalette | USER #282 takes HDC, HPALETTE and BOOL, removes six argument bytes and returns the previous [palette handle](#palette-selection) in AX or zero on failure. |
@@ -88,14 +92,22 @@ not yet been placed into CPU registers.
 | GetDeviceCaps | GDI #80 takes an HDC and signed index, returns a [display capability](#display-capabilities) in AX and removes four argument bytes. |
 | DeleteObject | Releases an owned pen, brush, bitmap or palette only when no HDC selects it. Also deletes regions and memory DCs. Copied region geometry survives handle deletion. Stock objects stay host-owned. |
 | MoveTo | Updates the HDC current point and returns its previous coordinates. |
-| LineTo | Draws with a one-pixel pen or approximated width-three pen and advances the current point. A null pen only moves the point; a width-two pen fails before mutation. |
+| LineTo | Advances the current point. Thin strokes exclude the endpoint. Two- and three-pixel strokes use round-ended capsules. A null pen only moves the point. |
 | Ellipse | Uses the selected solid brush and optional pen without changing the current point; software raster policy is documented in the Hard Rain/Shapes guides. |
-| Rectangle | Uses the selected solid brush and null/one-pixel pen, preserving the current point; native-tested bounds include NULL_PEN's additional right/bottom contraction. |
+| Rectangle | Uses the selected solid brush and null, one- or three-pixel pen, preserving the current point; native-tested bounds include NULL_PEN's additional right/bottom contraction. |
 | CreateCompatibleDC / DeleteDC | Allocate/release a bounded memory DC with default attributes; deleting it releases selections but retains separately owned bitmap pixels. |
 | GetBitmapBits, SetBitmapBits | GDI #74 and #106 transfer [device bitmap bytes](#bitmap-bits) between a guest buffer and an owned bitmap. |
 | CreateBitmap | GDI #48 creates an [empty one-bit bitmap](#createbitmap) without a DC. Initial pixel data and other formats are guarded. |
 | CreateCompatibleBitmap | GDI #51 allocates a [compatible bitmap](#compatible-bitmaps) in the display or current memory bitmap format. |
-| GetObject | GDI #82 writes a 14-byte BITMAP16 for a known bitmap. The scanline size is word-aligned and reflects guest depth. |
+| IsWindow | USER #47 returns false for the absent dialog handle zero. Other HWND values trap. |
+| OpenFile, _lread, _llseek, _lclose | KERNEL #74, #82, #84 and #81 access one [guest input](research/globe.md#following-the-bytes). Only the signed LONG seek result uses DX:AX. |
+| GlobalReAlloc | KERNEL #16 grows an unlocked movable block in one selector with flags 0000h or 0042h. Preserves the handle, owner and old bytes. The host clears new bytes in both cases. |
+| GetPaletteEntries, SetPaletteEntries | GDI #363 and #364 transfer bounded `PALETTEENTRY` records with three color bytes and a flags byte. The stock palette is read-only. |
+| AnimatePalette | GDI #367 takes a palette, first index, count and far pointer. The Win16 void call updates [reserved display colors](research/vertigo.md#why-the-old-pixels-move). |
+| Pie | GDI #26 takes a DC and eight signed coordinates. It draws a [counterclockwise sector](research/vertigo.md#geometry-and-controls) with matching solid pen and brush, returning BOOL in AX. |
+| RealizePalette | USER #283 validates the DC and returns zero changed physical entries on this display. |
+| CreateDIBitmap | GDI #442 decodes [indexed DIBs](research/globe.md#whose-pixels-are-these) with CBM_INIT and DIB_PAL_COLORS into owned bitmaps. |
+| GetObject | GDI #82 writes a WORD entry count for a palette or a 14-byte BITMAP16 for a known bitmap. The scanline size is word-aligned and reflects guest depth. |
 | BitBlt | Combine source/destination pixels using SRCCOPY, SRCAND, SRCPAINT or the supported brush-through-mask operation; preserve overlapping source pixels. Destination clipping applies, source clipping does not. |
 | GetAsyncKeyState | Return zero for a signed virtual key. The guest sees no down or recently pressed input. |
 | StretchDIBits | GDI #439 reads [separate DIB buffers](#stretchdibits) and copies the complete image at 1:1 with SRCCOPY. Returns the scanline count in AX. |
@@ -160,6 +172,7 @@ models one 24-bit RGB raster display for each registered surface.
 | 2 | TECHNOLOGY | 1 (DT_RASDISPLAY) |
 | 8, 10 | HORZRES, VERTRES | Display width and height in guest pixels |
 | 12, 14 | BITSPIXEL, PLANES | 24 bits per pixel in one plane |
+| 104 | SIZEPALETTE | Zero hardware palette entries on a true-color display |
 
 A compatible DC inherits the source display even if its selected bitmap
 changes. CreateCompatibleDC(0) uses the first registered display. A memory
@@ -365,8 +378,8 @@ and [Aquatic Realm's first transfer request](research/ad-rsrc-investigation.md#t
 
 Each new display, screen or memory DC starts with DEFAULT_PALETTE. Stock
 index 15 resolves to permanent guest handle 0208h. It costs no palette
-slot and survives DeleteObject. This implements the identity needed for
-selection. CopyPaletteEntries still describes only guest-created palettes.
+slot and survives DeleteObject. CopyPaletteEntries returns a detached
+snapshot of its 20 read-only entries or those of a live guest palette.
 
 The [Windows 3.0 SDK](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#:~:text=SelectPalette%28hDC%2C%20hPalette)
 allows a logical palette on multiple DCs of the same device. Each DC stores
@@ -404,8 +417,9 @@ for multiple values, stack bounds and a C call followed by Pascal.
 
 The guest has no private INI files. For a named lookup,
 [Win16Api](../src/AfterDarker.Core/Win16/Win16Api.cs) validates the section,
-key and filename in guest memory and copies the supplied default to the
-guest buffer. The filename never reaches the host filesystem or registry.
+key and filename in guest memory. It copies the supplied default unless the
+profile supplies that exact named setting. [Globe](research/globe.md) uses
+one such setting to point at a verified read-only bitmap. The filename never reaches the host filesystem or registry.
 This also applies when the caller supplies an absolute path. A NULL section
 or key requests unsupported enumeration and stops at the gateway.
 
@@ -543,7 +557,7 @@ lifetime rule only. There is no cross-process sharing or DDE.
    disjoint, stable code selectors to each image for the entire session.
 3. After each successful WEP, the loader passes that image's code selectors
    to the heap. Matching live blocks go through the normal Free path, which
-   unmaps their whole selector runs. Wired blocks still fail. Explicitly freed
+   invalidates their entire selector runs. [Marbles](research/marbles.md#board-lifetime) can recycle the underlying pages. Wired blocks still fail. Explicitly freed
    handles no longer carry ownership, even if their numbers are reused.
 
 Frees counts successful block retirements. ModuleReleases and
@@ -668,11 +682,12 @@ owns storage, handle ranges and selection checks. The
 bitmap across short-lived DCs and explains the native-tested ROP3 mask formulas.
 
 [UnavailableAfterDarkSound](../src/AfterDarker.Core/AfterDark/UnavailableAfterDarkSound.cs)
-is static because it owns no devices, handles or queues. It implements seven
-named SDK functions with consistent failure/null results. The same registry,
-argument reader and far-return mechanism used for ordinal Windows imports serve
-these named helper imports. It is a tested unavailable-audio path, not a working
-audio implementation or a generic success fallback.
+is static because it owns no devices, handles or queues. It implements eight
+named SDK functions with consistent failure/null results. For [Clocks](research/clocks.md),
+ADWLOADSOUNDFILE consumes one Pascal far pointer (four bytes), preserves DX,
+and returns a null HSOUND in AX without reading a filename or opening a file.
+These named helper imports use the same registry, argument reader and
+far-return mechanism as ordinal Windows imports. Playback remains silent.
 
 ## POINT by value
 

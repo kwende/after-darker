@@ -29,21 +29,8 @@ public sealed partial class Win16Api(Win16ApiState state)
         return (ushort)length;
     }
 
-    /// <summary>Resolve a bare DLL name against this guest's already started static dependencies.</summary>
-    /// <remarks>Static imports keep these images alive for the session. Never search the host
-    /// filesystem, map a new image or recursively run guest startup from a gateway.</remarks>
-    public ushort LoadLibrary(FarPointer16 fileName)
-    {
-        const ushort fileNotFound = 2, pathNotFound = 3;
-        string name = ReadGuestName(fileName, "Library");
-        if (name.AsSpan().IndexOfAny('/', '\\', ':') >= 0) return pathNotFound;
-        if (name.EndsWith(".DLL", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
-        ushort instance = State.FindStartedLibrary(name);
-        return instance == 0 ? fileNotFound : instance;
-    }
-
-    /// <summary>Read a named INI setting in a guest with no private profile files.</summary>
-    /// <remarks>All lookups miss. Validate the guest strings without opening any host path.
+    /// <summary>Read the configured file setting or fall back to the caller's default.</summary>
+    /// <remarks>Validate the guest strings without opening any host path.
     /// See docs/win16-implementations.md for the Win16 truncation result.</remarks>
     public ushort GetPrivateProfileString(FarPointer16 section, FarPointer16 key, FarPointer16 defaultValue,
         FarPointer16 destination, short capacity, FarPointer16 fileName)
@@ -53,11 +40,13 @@ public sealed partial class Win16Api(Win16ApiState state)
             throw new NotSupportedException("Private profile enumeration is not supported.");
 
         Span<byte> bytes = stackalloc byte[GuestStringCapacity];
-        ReadGuestString(section, "Profile section", bytes);
-        ReadGuestString(key, "Profile key", bytes);
-        ReadGuestString(fileName, "Profile filename", bytes);
-        // Snapshot the default before writing, including when the buffers overlap.
-        int length = defaultValue == default ? 0 : ReadGuestString(defaultValue, "Profile default", bytes);
+        string group = ReadGuestName(section, "Profile section");
+        string name = ReadGuestName(key, "Profile key");
+        string file = ReadGuestName(fileName, "Profile filename");
+        // Snapshot the value before writing, including when the buffers overlap.
+        int length = State.InputFile is { } input && input.Matches(file, group, name)
+            ? System.Text.Encoding.ASCII.GetBytes(input.GuestPath, bytes)
+            : defaultValue == default ? 0 : ReadGuestString(defaultValue, "Profile default", bytes);
         int copied = Math.Min(length, capacity - 1);
         bytes[copied] = 0;
         State.Memory.Write(destination, bytes[..(copied + 1)].ToArray());
@@ -67,10 +56,10 @@ public sealed partial class Win16Api(Win16ApiState state)
 
     private const int GuestStringCapacity = 255;
 
-    private string ReadGuestName(FarPointer16 name, string kind)
+    private string ReadGuestName(FarPointer16 name, string field)
     {
         Span<byte> bytes = stackalloc byte[GuestStringCapacity];
-        int length = ReadGuestString(name, $"{kind} name", bytes);
+        int length = ReadGuestString(name, field, bytes);
         return System.Text.Encoding.Latin1.GetString(bytes[..length]);
     }
 
@@ -112,6 +101,9 @@ public sealed partial class Win16Api(Win16ApiState state)
     /// <summary>Draw with the selected pen and brush; all four coordinates are signed Win16 words.</summary>
     public bool Ellipse(ushort hdc, short left, short top, short right, short bottom) =>
         Drawing.Ellipse(hdc, new(left, top, right, bottom));
+    /// <summary>Fill the counterclockwise sector between two radial points.</summary>
+    public bool Pie(ushort hdc, Rectangle16 bounds, Point16 start, Point16 end) =>
+        Drawing.Pie(hdc, bounds, start, end);
     /// <summary>Fill/outline a rectangle with the selected objects, preserving the current point.</summary>
     public bool Rectangle(ushort hdc, short left, short top, short right, short bottom) =>
         Drawing.Rectangle(hdc, new(left, top, right, bottom));
@@ -238,6 +230,13 @@ public sealed partial class Win16Api(Win16ApiState state)
     /// <summary>Allocate a fixed or movable block of consecutive selectors for a DWORD byte count.</summary>
     public ushort GlobalAlloc(GlobalMemoryFlags flags, uint bytes, ushort callerCodeSelector = 0) =>
         State.Blocks.Allocate(flags, bytes, callerCodeSelector);
+
+    /// <summary>Grow a movable block in place without changing its owner. Failure leaves the original allocation live.</summary>
+    public ushort GlobalReAlloc(ushort handle, uint bytes, GlobalMemoryFlags flags) =>
+        State.Blocks.Grow(handle, bytes, flags);
+
+    /// <summary>KERNEL #20. Return the block length as a DWORD, or zero for an invalid handle.</summary>
+    public uint GlobalSize(ushort handle) => State.Blocks.Size(handle);
 
     /// <summary>Release a guest-owned allocation. Failure returns the original handle.</summary>
     public ushort GlobalFree(ushort handle) => State.Blocks.Free(handle);

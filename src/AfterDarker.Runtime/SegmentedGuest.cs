@@ -89,6 +89,7 @@ public sealed partial class SegmentedGuest : IGuestMemory16, IGuestSegmentPool, 
     public void Install(ushort gateway)
     {
         if (installed) throw new InvalidOperationException("Descriptors already installed.");
+        if (DataSlotLimit is < 1 or > DataSlotCount) throw new ArgumentOutOfRangeException(nameof(DataSlotLimit));
         gatewaySelector = gateway;
         engine.MemMap(GdtBase, PageSpan(gdt.Length), Common.UC_PROT_READ | Common.UC_PROT_WRITE);
         engine.MemWrite(GdtBase, gdt);

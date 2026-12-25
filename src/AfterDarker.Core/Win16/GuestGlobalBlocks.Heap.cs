@@ -79,6 +79,24 @@ public sealed partial class GuestGlobalBlocks
         return handle;
     }
 
+    /// <summary>Grow a movable allocation in the same selector, preserving ownership and handle identity.</summary>
+    internal ushort Grow(ushort handle, uint bytes, GlobalMemoryFlags flags)
+    {
+        // A resize with zero flags keeps the existing block's attributes. Marbles
+        // passes 0000h, Globe passes 0042h. The pool clears new bytes either way.
+        if (flags != 0 && flags != (GlobalMemoryFlags.Movable | GlobalMemoryFlags.ZeroInit))
+            throw new NotSupportedException($"Unsupported GlobalReAlloc flags 0x{(ushort)flags:X4}.");
+        if (!blocks.TryGetValue(handle, out Block? block) || !block.HeapAllocation ||
+            handle != MovableHandle(block.Address.Selector) || block.Locks != 0 ||
+            bytes < block.Length || bytes > IGuestSegmentPool.SegmentBytes) return 0;
+        if (bytes == block.Length) return handle;
+        if (!Segments.TryGrow(block.Address.Selector, (int)bytes)) return 0;
+        liveBytes += (int)bytes - block.Length;
+        peakBytes = Math.Max(peakBytes, liveBytes);
+        block.Length = (int)bytes;
+        return handle;
+    }
+
     // The host's far-pointer checks are segment-local. Check each slice up
     // to its exact limit without relaxing that rule for ordinary guest copies.
     private void ValidateHeapBlock(Block block)

@@ -23,6 +23,9 @@ public sealed record LocalAllocationSnapshot(ushort Handle, FarPointer16 Address
 public sealed record LocalHeapSnapshot(ushort Selector, int InitialBytes, int CapacityBytes, int EnabledBytes,
     int FreeBytes, int LargestFreeBlock, IReadOnlyList<LocalAllocationSnapshot> Allocations)
 {
+    /// <summary>Final fixed block retired with DGROUP after WEP, distinct from a guest LocalFree.</summary>
+    public LocalAllocationSnapshot? ReleasedAtUnload { get; init; }
+
     /// <summary>Locks on movable allocations; unrelated to thread synchronization.</summary>
     public int OutstandingLocks => Allocations.Sum(allocation => allocation.LockCount);
 }

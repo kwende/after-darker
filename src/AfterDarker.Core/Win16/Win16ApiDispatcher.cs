@@ -124,11 +124,28 @@ public static class Win16ApiDispatcher
                 return new(api.GetWinFlags());
             case Win16Imports.Handler.LoadLibrary:
                 return new(api.LoadLibrary(arguments.ReadFarPointer()));
+            case Win16Imports.Handler.FreeLibrary:
+                api.FreeLibrary(arguments.ReadWord());
+                return new(0);
+            case Win16Imports.Handler.GlobalSize:
+                return new(api.GlobalSize(arguments.ReadWord()));
             case Win16Imports.Handler.GetModuleFileName:
                 return new(api.GetModuleFileName(arguments.ReadWord(), arguments.ReadFarPointer(), arguments.ReadSignedWord()));
             case Win16Imports.Handler.GetPrivateProfileString:
                 return new(api.GetPrivateProfileString(arguments.ReadFarPointer(), arguments.ReadFarPointer(),
                     arguments.ReadFarPointer(), arguments.ReadFarPointer(), arguments.ReadSignedWord(), arguments.ReadFarPointer()));
+            case Win16Imports.Handler.IsWindow:
+                return BooleanResult(api.IsWindow(arguments.ReadWord()));
+            case Win16Imports.Handler.OpenFile:
+                return new(api.OpenFile(arguments.ReadFarPointer(), arguments.ReadFarPointer(), arguments.ReadWord()));
+            case Win16Imports.Handler.ReadFile:
+                return new(api.ReadFile(arguments.ReadWord(), arguments.ReadFarPointer(), arguments.ReadWord()));
+            case Win16Imports.Handler.SeekFile:
+                return new(api.SeekFile(arguments.ReadWord(), unchecked((int)arguments.ReadDoubleWord()), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.CloseFile:
+                return new(api.CloseFile(arguments.ReadWord()));
+            case Win16Imports.Handler.GlobalReAlloc:
+                return new(api.GlobalReAlloc(arguments.ReadWord(), arguments.ReadDoubleWord(), (GlobalMemoryFlags)arguments.ReadWord()));
             case Win16Imports.Handler.GlobalAlloc:
                 return new(api.GlobalAlloc((GlobalMemoryFlags)arguments.ReadWord(), arguments.ReadDoubleWord(),
                     context.CallerCodeSelector));
@@ -221,6 +238,18 @@ public static class Win16ApiDispatcher
                 }
             case Win16Imports.Handler.CreatePalette:
                 return new(api.CreatePalette(arguments.ReadFarPointer()));
+            case Win16Imports.Handler.CreateDIBitmap:
+                return new(api.CreateDIBitmap(arguments.ReadWord(), arguments.ReadFarPointer(), arguments.ReadDoubleWord(),
+                    arguments.ReadFarPointer(), arguments.ReadFarPointer(), arguments.ReadWord()));
+            case Win16Imports.Handler.AnimatePalette:
+                api.AnimatePalette(arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord(), arguments.ReadFarPointer());
+                return new(0); // Win16 void, unlike modern GDI.
+            case Win16Imports.Handler.RealizePalette:
+                return new(api.RealizePalette(arguments.ReadWord()));
+            case Win16Imports.Handler.SetPaletteEntries:
+                return new(api.SetPaletteEntries(arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord(), arguments.ReadFarPointer()));
+            case Win16Imports.Handler.GetPaletteEntries:
+                return new(api.GetPaletteEntries(arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord(), arguments.ReadFarPointer()));
             case Win16Imports.Handler.SelectPalette:
                 return new(api.SelectPalette(arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord() != 0));
             case Win16Imports.Handler.DeleteObject:
@@ -239,6 +268,11 @@ public static class Win16ApiDispatcher
                     short destinationY = arguments.ReadSignedWord();
                     return BooleanResult(api.LineTo(deviceContext, destinationX, destinationY));
                 }
+            case Win16Imports.Handler.Pie:
+                return BooleanResult(api.Pie(arguments.ReadWord(),
+                    new(arguments.ReadSignedWord(), arguments.ReadSignedWord(), arguments.ReadSignedWord(), arguments.ReadSignedWord()),
+                    new(arguments.ReadSignedWord(), arguments.ReadSignedWord()),
+                    new(arguments.ReadSignedWord(), arguments.ReadSignedWord())));
             case Win16Imports.Handler.Ellipse:
             case Win16Imports.Handler.Rectangle:
                 {
@@ -284,6 +318,8 @@ public static class Win16ApiDispatcher
                 return BooleanResult(UnavailableAfterDarkSound.HasAsyncPlayback());
             case Win16Imports.Handler.SoundLoadResource:
                 return new(UnavailableAfterDarkSound.LoadResource(arguments.ReadWord(), arguments.ReadFarPointer()));
+            case Win16Imports.Handler.SoundLoadFile:
+                return new(UnavailableAfterDarkSound.LoadFile(arguments.ReadFarPointer()));
             case Win16Imports.Handler.SoundSetMode:
                 return BooleanResult(UnavailableAfterDarkSound.SetMode(arguments.ReadWord(), arguments.ReadSignedWord()));
             case Win16Imports.Handler.SoundPlay:

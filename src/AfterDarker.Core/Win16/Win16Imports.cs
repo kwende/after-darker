@@ -54,12 +54,13 @@ public static class Win16Imports
         CreateCompatibleDC, CreateCompatibleBitmap, DeleteDC, PatBlt, IsRectEmpty, Polygon, LoadBitmap,
         CreateRectRgnIndirect, CreateEllipticRgnIndirect, SelectClipRgn,
         SetTextColor, SetBkColor, SetBkMode,
-        SoundOpen, SoundClose, SoundAsyncCapability, SoundLoadResource, SoundSetMode, SoundPlay, SoundFree,
+        SoundOpen, SoundClose, SoundAsyncCapability, SoundLoadResource, SoundLoadFile, SoundSetMode, SoundPlay, SoundFree,
         CreatePolygonRgn, GetRgnBox, LPtoDP, OffsetRgn, RectInRegion, FrameRgn, Polyline,
-        SetPolyFillMode, TextOut, GetAsyncKeyState, GetWinFlags, LoadLibrary, GlobalHandle, GetModuleFileName,
+        SetPolyFillMode, TextOut, GetAsyncKeyState, GetWinFlags, LoadLibrary, FreeLibrary, GlobalSize, GlobalHandle, GetModuleFileName,
         CreatePalette, LockSegment, UnlockSegment, GetDeviceCaps, GetPrivateProfileString, GetDC, ReleaseDC,
         SelectPalette, Wsprintf, SetStretchBltMode, StretchDIBits, SetTextAlign, GetTextExtent, CreateBitmap,
-        GetBitmapBits, SetBitmapBits
+        GetBitmapBits, SetBitmapBits, CreateDIBitmap, IsWindow, OpenFile, ReadFile, SeekFile, CloseFile, GlobalReAlloc, RealizePalette, GetPaletteEntries, SetPaletteEntries,
+        AnimatePalette, Pie
     }
     /// <summary>One NE import bound to our synthetic code address and its known ABI.</summary>
     /// <param name="Import">Original module/ordinal or module/name identity.</param>
@@ -180,10 +181,13 @@ public static class Win16Imports
             ("GDI", 37, "Polyline", enableDrawing ? Handler.Polyline : Handler.Unsupported, 8, Win16ReturnLayout.WordInAx),
             ("GDI", 6, "SetPolyFillMode", enableDrawing ? Handler.SetPolyFillMode : Handler.Unsupported, 4, Win16ReturnLayout.WordInAx),
             ("USER", 249, "GetAsyncKeyState", Handler.GetAsyncKeyState, 2, Win16ReturnLayout.WordInAx),
-            ("GDI", 367, "AnimatePalette", Handler.Unsupported, null, null),
+            ("GDI", 367, "AnimatePalette", enableDrawing ? Handler.AnimatePalette : Handler.Unsupported, 10, Win16ReturnLayout.Void),
+            ("GDI", 26, "Pie", enableDrawing ? Handler.Pie : Handler.Unsupported, 18, Win16ReturnLayout.WordInAx),
             ("USER", 6, "PostQuitMessage", Handler.Unsupported, null, null),
             ("KERNEL", 132, "GetWinFlags", Handler.GetWinFlags, 0, Win16ReturnLayout.DwordInDxAx),
             ("KERNEL", 95, "LoadLibrary", Handler.LoadLibrary, 4, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 96, "FreeLibrary", Handler.FreeLibrary, 2, Win16ReturnLayout.Void),
+            ("KERNEL", 20, "GlobalSize", Handler.GlobalSize, 2, Win16ReturnLayout.DwordInDxAx),
             // Imported by WIN87EM but unused on its observed x87 path. Never guess the ABI.
             ("KERNEL", 171, "AllocDStoCSAlias", Handler.Unsupported, null, null),
             ("KERNEL", 176, "FreeSelector", Handler.Unsupported, null, null),
@@ -198,13 +202,22 @@ public static class Win16Imports
             ("USER", 66, "GetDC", enableDrawing ? Handler.GetDC : Handler.Unsupported, 2, Win16ReturnLayout.WordInAx),
             ("USER", 68, "ReleaseDC", enableDrawing ? Handler.ReleaseDC : Handler.Unsupported, 4, Win16ReturnLayout.WordInAx),
             ("USER", 282, "SelectPalette", enableDrawing ? Handler.SelectPalette : Handler.Unsupported, 6, Win16ReturnLayout.WordInAx),
-            ("USER", 283, "RealizePalette", Handler.Unsupported, null, null),
+            ("USER", 283, "RealizePalette", enableDrawing ? Handler.RealizePalette : Handler.Unsupported, 2, Win16ReturnLayout.WordInAx),
             ("USER", 420, "_wsprintf", Handler.Wsprintf, 8, Win16ReturnLayout.WordInAx),
             ("GDI", 7, "SetStretchBltMode", enableDrawing ? Handler.SetStretchBltMode : Handler.Unsupported, 4, Win16ReturnLayout.WordInAx),
             ("GDI", 439, "StretchDIBits", enableDrawing ? Handler.StretchDIBits : Handler.Unsupported, 32, Win16ReturnLayout.WordInAx),
             ("GDI", 91, "GetTextExtent", enableDrawing ? Handler.GetTextExtent : Handler.Unsupported, 8, Win16ReturnLayout.DwordInDxAx),
             ("GDI", 74, "GetBitmapBits", enableDrawing ? Handler.GetBitmapBits : Handler.Unsupported, 10, Win16ReturnLayout.DwordInDxAx),
             ("GDI", 106, "SetBitmapBits", enableDrawing ? Handler.SetBitmapBits : Handler.Unsupported, 10, Win16ReturnLayout.DwordInDxAx),
+            ("GDI", 364, "SetPaletteEntries", enableDrawing ? Handler.SetPaletteEntries : Handler.Unsupported, 10, Win16ReturnLayout.WordInAx),
+            ("GDI", 363, "GetPaletteEntries", enableDrawing ? Handler.GetPaletteEntries : Handler.Unsupported, 10, Win16ReturnLayout.WordInAx),
+            ("USER", 47, "IsWindow", Handler.IsWindow, 2, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 74, "OpenFile", Handler.OpenFile, 10, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 82, "_lread", Handler.ReadFile, 8, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 84, "_llseek", Handler.SeekFile, 8, Win16ReturnLayout.DwordInDxAx),
+            ("KERNEL", 81, "_lclose", Handler.CloseFile, 2, Win16ReturnLayout.WordInAx),
+            ("KERNEL", 16, "GlobalReAlloc", Handler.GlobalReAlloc, 8, Win16ReturnLayout.WordInAx),
+            ("GDI", 442, "CreateDIBitmap", enableDrawing ? Handler.CreateDIBitmap : Handler.Unsupported, 20, Win16ReturnLayout.WordInAx),
         };
         // Recovered AD_SND.H uses named FAR PASCAL exports. Every BOOL/HSOUND
         // return is a WORD; a resource name is a far pointer, not a host string.
@@ -214,7 +227,7 @@ public static class Win16Imports
             ("ADWSOUNDASYNCCAP", Handler.SoundAsyncCapability, 0),
             ("ADWLOADSOUNDRESOURCE", Handler.SoundLoadResource, 6),
             ("ADWSETSOUNDMODE", Handler.SoundSetMode, 4), ("ADWPLAYSOUND", Handler.SoundPlay, 2),
-            ("ADWFREESOUND", Handler.SoundFree, 2)
+            ("ADWFREESOUND", Handler.SoundFree, 2), ("ADWLOADSOUNDFILE", Handler.SoundLoadFile, 4)
         };
         const int firstGatewayOffset = 0x100, gatewaySpacing = 0x10;
         int nextTrap = definitions.Length + soundDefinitions.Length;

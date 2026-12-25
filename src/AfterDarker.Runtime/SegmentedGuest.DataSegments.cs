@@ -19,6 +19,26 @@ public sealed partial class SegmentedGuest
     private readonly DataBlock?[] slotOwners = new DataBlock?[DataSlotCount];
     private int mappedDataBytes;
 
+    // A released single-page block has no descriptor, owner or valid bytes.
+    // Keep only its backing page for reuse at the same address. Host and CPU
+    // accesses still require an active region. Every new allocation is cleared.
+    private readonly HashSet<int> idlePages = [];
+    internal bool ReuseSmallBlockPages { get; init; }
+    internal int DataSlotLimit { get; init; } = DataSlotCount;
+    internal int IdlePageCount => idlePages.Count;
+
+    private void DiscardIdlePage(int slot)
+    {
+        engine.MemUnmap(DataArenaBase + (uint)(slot * SegmentBytes), PageBytes);
+        idlePages.Remove(slot);
+    }
+
+    private void EvictToFit(int bytes)
+    {
+        while (mappedDataBytes + idlePages.Count * PageBytes + bytes > DataByteBudget)
+            DiscardIdlePage(idlePages.First());
+    }
+
     // One native mapping, one owner, and one exact 16-bit descriptor per slice.
     // All member slots point to the same owner, including the partial final slot.
     private sealed record DataBlock(int FirstSlot, int Bytes)
@@ -38,7 +58,7 @@ public sealed partial class SegmentedGuest
     private int FindFreeRun(int count)
     {
         int available = 0;
-        for (int slot = 0; slot < slotOwners.Length; slot++)
+        for (int slot = 0; slot < DataSlotLimit; slot++)
         {
             available = slotOwners[slot] is null ? available + 1 : 0;
             if (available == count) return slot + 1 - count;
@@ -69,7 +89,14 @@ public sealed partial class SegmentedGuest
 
         // Reserve all pages in one operation. The CPU stays stopped until the
         // descriptors, host bounds and cached data registers all agree.
-        engine.MemMap(block.Base, mappedBytes, Common.UC_PROT_READ | Common.UC_PROT_WRITE);
+        if (mappedBytes != PageBytes || !idlePages.Remove(first))
+        {
+            // A larger allocation can span several cached slot bases.
+            for (int i = first; idlePages.Count != 0 && i < first + block.SlotCount; i++)
+                if (idlePages.Contains(i)) DiscardIdlePage(i);
+            EvictToFit(mappedBytes);
+            engine.MemMap(block.Base, mappedBytes, Common.UC_PROT_READ | Common.UC_PROT_WRITE);
+        }
         try
         {
             for (int i = 0; i < block.SlotCount; i++)
@@ -93,6 +120,39 @@ public sealed partial class SegmentedGuest
         return block.Selector(0);
     }
 
+    bool IGuestSegmentPool.TryGrow(ushort selector, int bytes)
+    {
+        var block = OwnerOf(selector);
+        if (block is null || block.SlotCount != 1 || bytes <= block.Bytes || bytes > SegmentBytes ||
+            (ushort)Get(X86.UC_X86_REG_SS) == selector) return false;
+        int existing = PageSpan(block.Bytes);
+        int extra = PageSpan(bytes) - existing;
+        if (extra > DataByteBudget - mappedDataBytes) return false;
+
+        // The original mapping may end in the middle of a page. Preserve its bytes,
+        // zero all newly visible storage and update both the GDT and the host limit.
+        var larger = block with { Bytes = bytes };
+        EvictToFit(extra);
+        if (extra > 0) engine.MemMap(block.Base + (uint)existing, extra, Common.UC_PROT_READ | Common.UC_PROT_WRITE);
+        try
+        {
+            engine.MemWrite(block.Base + (uint)block.Bytes, new byte[bytes - block.Bytes]);
+            engine.MemWrite(GdtBase + selector, SegmentDescriptor16.Encode(block.Base, (ushort)(bytes - 1), executable: false));
+            RefreshDataRegisters(larger);
+        }
+        catch
+        {
+            engine.MemWrite(GdtBase + selector, SegmentDescriptor16.Encode(block.Base, (ushort)(block.Bytes - 1), executable: false));
+            RefreshDataRegisters(block);
+            if (extra > 0) engine.MemUnmap(block.Base + (uint)existing, extra);
+            throw;
+        }
+        regions[selector] = new(block.Base, bytes, false);
+        slotOwners[block.FirstSlot] = larger;
+        mappedDataBytes += extra;
+        return true;
+    }
+
     void IGuestSegmentPool.Release(ushort selector)
     {
         var block = OwnerOf(selector);
@@ -109,7 +169,8 @@ public sealed partial class SegmentedGuest
     private void UnmapBlock(DataBlock block)
     {
         engine.MemWrite(GdtBase + block.Selector(0), new byte[block.SlotCount * DescriptorBytes]);
-        engine.MemUnmap(block.Base, PageSpan(block.Bytes));
+        if (ReuseSmallBlockPages && block.Bytes <= PageBytes) idlePages.Add(block.FirstSlot);
+        else engine.MemUnmap(block.Base, PageSpan(block.Bytes));
         for (int i = 0; i < block.SlotCount; i++) regions.Remove(block.Selector(i));
     }
 

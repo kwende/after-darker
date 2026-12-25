@@ -23,7 +23,7 @@ public sealed partial class Win16Api
         if (name.Selector == 0) identifier = new(name.Offset, null);
         else
         {
-            string text = ReadGuestName(name, "Resource");
+            string text = ReadGuestName(name, "Resource name");
             identifier = text.StartsWith('#') && ushort.TryParse(text.AsSpan(1), out ushort number)
                 ? new(number, null) : new(null, text);
         }

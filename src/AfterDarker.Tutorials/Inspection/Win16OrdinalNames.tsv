@@ -67,6 +67,7 @@ KERNEL	16	GlobalReAlloc	pascal
 KERNEL	17	GlobalFree	pascal
 KERNEL	18	GlobalLock	pascal
 KERNEL	19	GlobalUnlock	pascal
+KERNEL	20	GlobalSize	pascal
 KERNEL	21	GlobalHandle	pascal
 KERNEL	23	LockSegment	pascal
 KERNEL	24	UnlockSegment	pascal
@@ -85,6 +86,7 @@ KERNEL	88	lstrcpy	pascal
 KERNEL	89	lstrcat	pascal
 KERNEL	90	lstrlen	pascal
 KERNEL	95	LoadLibrary	pascal
+KERNEL	96	FreeLibrary	pascal
 KERNEL	111	GlobalWire	pascal
 KERNEL	112	GlobalUnWire	pascal
 KERNEL	113	__AHSHIFT	equate

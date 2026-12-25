@@ -29,6 +29,9 @@ public interface IGuestSegmentPool
     /// <summary>Normalize a live selector to the start of its allocation for handle lookup.</summary>
     ushort FirstSelectorFor(ushort selector) => selector;
 
+    /// <summary>Grow in place with a zeroed tail. A refusal leaves all addresses and bytes intact.</summary>
+    bool TryGrow(ushort selector, int bytes) => false;
+
     /// <summary>Retire a whole block by the first selector returned by Acquire.</summary>
     void Release(ushort selector);
 }
@@ -40,7 +43,7 @@ public sealed partial class GuestGlobalBlocks(IGuestMemory16 memory)
     private sealed class Block(FarPointer16 address, int length, bool heapAllocation = false)
     {
         public FarPointer16 Address { get; } = address;
-        public int Length { get; } = length;
+        public int Length { get; set; } = length;
         public bool HeapAllocation { get; } = heapAllocation;
         // A DLL may have many code segments. Zero leaves the allocation outside DLL cleanup.
         public ushort SharedOwnerCode { get; init; }
@@ -56,6 +59,9 @@ public sealed partial class GuestGlobalBlocks(IGuestMemory16 memory)
         _ = memory.Read(address, length); // Ensure backing memory exists before publishing its handle.
         blocks.Add(handle, new(address, length));
     }
+
+    /// <summary>Guest-visible bytes in the entire allocation, excluding any page padding or adjacent blocks.</summary>
+    internal uint Size(ushort handle) => blocks.TryGetValue(handle, out var block) ? (uint)block.Length : 0;
 
     public FarPointer16 Lock(ushort handle)
     {

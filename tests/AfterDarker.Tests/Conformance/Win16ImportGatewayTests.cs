@@ -567,11 +567,11 @@ public sealed partial class Win16ImportGatewayTests
     }
 
     [TestMethod]
-    public void IndexedBrushColorStopsBeforeAllocatingAnObjectOrReturningToTheGuest()
+    public void OutOfRangeBrushIndexStopsBeforeAllocatingAnObjectOrReturningToTheGuest()
     {
         using var setup = new Probe(drawing: true);
         var code = new List<byte>();
-        setup.EmitCall(code, "CreateSolidBrush", 0x0100, 17);
+        setup.EmitCall(code, "CreateSolidBrush", 0x0100, 256);
         code.AddRange([0xA3, 0x20, 0]);
         var error = Assert.Throws<InvalidOperationException>(() => setup.Run(code));
         StringAssert.Contains(error.Message, "GDI!CreateSolidBrush");
@@ -582,18 +582,24 @@ public sealed partial class Win16ImportGatewayTests
     // Entirely original tiny guest programs: no private file or Watcom required.
     private sealed class Probe : IDisposable
     {
-        public SegmentedGuest Guest { get; } = new();
+        public SegmentedGuest Guest { get; }
         public Win16Api Services { get; }
         public IReadOnlyList<Win16Imports.ImportEntry> Bindings { get; }
         public List<Win16CallTrace> Calls { get; } = [];
         public PixelSurface Surface { get; } = new(8, 6);
-        public Probe(bool drawing = false, uint initialTick = Win16ApiState.DefaultInitialTick, Win16ModuleResources? resources = null)
+        public Probe(bool drawing = false, uint initialTick = Win16ApiState.DefaultInitialTick, Win16ModuleResources? resources = null,
+            Win16FileInput? input = null, bool reuseSmallBlockPages = false)
         {
+            Guest = new() { ReuseSmallBlockPages = reuseSmallBlockPages };
             var imports = new[] { new NeImport("KERNEL", 4, null), new("KERNEL", 18, null), new("KERNEL", 19, null),
                 new("KERNEL", 3, null), new("KERNEL", 132, null), new("KERNEL", 15, null), new("KERNEL", 17, null),
                 new("KERNEL", 111, null), new("KERNEL", 112, null), new("KERNEL", 95, null), new("KERNEL", 21, null),
+                new("KERNEL", 96, null), new("KERNEL", 20, null),
                 new("KERNEL", 49, null), new("GDI", 360, null), new("KERNEL", 23, null), new("KERNEL", 24, null),
                 new("GDI", 80, null), new("KERNEL", 128, null),
+                new("USER", 47, null), new("KERNEL", 74, null), new("KERNEL", 81, null), new("KERNEL", 82, null),
+                new("KERNEL", 84, null), new("KERNEL", 16, null), new("GDI", 363, null), new("GDI", 364, null),
+                new("USER", 283, null), new("GDI", 442, null), new("GDI", 367, null), new("GDI", 26, null),
                 new("USER", 66, null), new("USER", 68, null),
                 new("USER", 282, null), new("USER", 420, null),
                 new("USER", 74, null), new("USER", 80, null), new("USER", 221, null), new("USER", 75, null), new("USER", 175, null), new("GDI", 36, null), new("GDI", 44, null),
@@ -610,6 +616,7 @@ public sealed partial class Win16ImportGatewayTests
                 new("GDI", 48, null), new("GDI", 51, null), new("GDI", 52, null), new("GDI", 68, null), new("GDI", 35, null),
                 new("AD_SND", null, "ADWOPENSOUND"), new("AD_SND", null, "ADWCLOSESOUND"),
                 new("AD_SND", null, "ADWSOUNDASYNCCAP"), new("AD_SND", null, "ADWLOADSOUNDRESOURCE"),
+                new("AD_SND", null, "ADWLOADSOUNDFILE"),
                 new("AD_SND", null, "ADWSETSOUNDMODE"), new("AD_SND", null, "ADWPLAYSOUND"), new("AD_SND", null, "ADWFREESOUND"),
                 new("GDI", 97, null), new("GDI", 11, null), new("GDI", 4, null), new("GDI", 31, null), new("GDI", 34, null),
                 new("USER", 77, null), new("USER", 78, null), new("USER", 79, null), new("USER", 244, null), new("USER", 83, null),
@@ -631,7 +638,7 @@ public sealed partial class Win16ImportGatewayTests
             var contexts = new Win16Drawing();
             contexts.Register(0x103, Surface);
             Services = new(new Win16ApiState(Guest, new(new(DllData, 64), 1024), new(Data, 0x300), initialTick: initialTick)
-            { Drawing = drawing ? contexts : null, ModuleResources = resources });
+            { Drawing = drawing ? contexts : null, ModuleResources = resources, InputFile = input });
             Services.State.Blocks.Register(0x102, new(Data, 0x200), records.Module.Length);
         }
         public void EmitCall(List<byte> code, string name, params ushort[] args)

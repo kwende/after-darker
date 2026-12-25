@@ -13,6 +13,10 @@ public sealed class Win16ApiState
     public const uint DefaultInitialTick = 0x12345678, DefaultTickStep = 16;
     public IGuestMemory16 Memory { get; }
     public GuestGlobalBlocks Blocks { get; }
+    /// <summary>Optional immutable file supplied to this guest. The cursor belongs to this session alone.</summary>
+    public Win16FileInput? InputFile { get; init; }
+    internal int? InputPosition { get; set; }
+    public bool HasOpenFile => InputPosition.HasValue;
     public LocalHeapReservation ReservedHeap { get; }
     public LocalHeapReservation? InitializedHeap => LocalHeap is null ? null : ReservedHeap;
     /// <summary>Mapped bytes available after the heap start, including explicitly supplied growth room.</summary>

@@ -49,6 +49,49 @@ public sealed class GuestSegmentPoolTests
     }
 
     [TestMethod]
+    public void ProfileSlotLimitLeavesTheRemainingDescriptorsUnavailable()
+    {
+        using var guest = new SegmentedGuest { DataSlotLimit = 2, ReuseSmallBlockPages = true };
+        guest.Install(8);
+        IGuestSegmentPool pool = guest;
+        ushort first = pool.Acquire(1);
+        Assert.AreEqual((ushort)0, pool.Acquire(65537));
+        Assert.AreEqual((ushort)(first + 8), pool.Acquire(1));
+        Assert.AreEqual((ushort)0, pool.Acquire(1));
+        pool.Release(first);
+        Assert.AreEqual(first, pool.Acquire(1));
+    }
+
+    [TestMethod]
+    public void IdlePagesAreInaccessibleClearedOnReuseAndEvictedForLargerRequests()
+    {
+        using var guest = new SegmentedGuest { ReuseSmallBlockPages = true };
+        guest.Install(8);
+        IGuestSegmentPool pool = guest;
+        ushort first = pool.Acquire(16);
+        guest.Write(new(first, 15), [0xA5]);
+        pool.Release(first);
+        Assert.AreEqual(1, guest.IdlePageCount);
+        Assert.AreEqual((ushort)0, pool.FirstSelectorFor(first));
+        Assert.Throws<InvalidOperationException>(() => guest.Read(new(first, 0), 1));
+        Assert.AreEqual(first, pool.Acquire(32));
+        Assert.AreEqual(0, guest.IdlePageCount);
+        Assert.AreEqual((byte)0, guest.Read(new(first, 15), 1)[0]);
+        Assert.IsTrue(pool.TryGrow(first, 4097));
+        pool.Release(first);
+
+        // A multi-selector request overlaps the first 256 slots. The 257th
+        // idle page must also be evicted to stay inside the same 16 MiB budget.
+        var slots = Enumerable.Range(0, SegmentedGuest.DataByteBudget / 65536 + 1)
+            .Select(_ => pool.Acquire(1)).ToArray();
+        foreach (ushort selector in slots) pool.Release(selector);
+        Assert.AreEqual(slots.Length, guest.IdlePageCount);
+        Assert.AreEqual(first, pool.Acquire(SegmentedGuest.DataByteBudget));
+        Assert.AreEqual(0, guest.IdlePageCount);
+        pool.Release(first);
+    }
+
+    [TestMethod]
     public void FragmentedPoolNeedsConsecutiveSlotsAndReusesHolesAfterRelease()
     {
         using var guest = new SegmentedGuest();
