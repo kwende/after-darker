@@ -175,7 +175,7 @@
       "aliases": [],
       "runtime_status": "unimplemented",
       "ocuvera_status": "not_integrated",
-      "note": "CLOX3.AD is the separately preserved Clocks 3.0 alternative; both versions are not required.",
+      "note": "CLOX3.AD is the separately preserved Clocks 3.0 alternative. Either version suffices. Diagnostic clock and moving hands in an isolated build. Needs silent sound-file handling, two-pixel lines and live DOS time.",
       "artifacts": [
         {
           "role": "primary",
@@ -311,7 +311,7 @@
       "aliases": [],
       "runtime_status": "unimplemented",
       "ocuvera_status": "not_integrated",
-      "note": "",
+      "note": "Reached IsWindow. A null-window probe then reached lstrcpy.",
       "artifacts": [
         {
           "role": "primary",
@@ -470,7 +470,7 @@
       "aliases": [],
       "runtime_status": "unimplemented",
       "ocuvera_status": "not_integrated",
-      "note": "Distinct from Spheres.",
+      "note": "Distinct from Spheres. Reached a GDI.EXE size check in AD_RSRC after LoadLibrary returned an error.",
       "artifacts": [
         {
           "role": "primary",
@@ -810,7 +810,7 @@
       "aliases": [],
       "runtime_status": "unimplemented",
       "ocuvera_status": "not_integrated",
-      "note": "",
+      "note": "Reached RealizePalette on first draw. Palette work and cleanup remain.",
       "artifacts": [
         {
           "role": "primary",
@@ -869,7 +869,7 @@
       "aliases": [],
       "runtime_status": "unimplemented",
       "ocuvera_status": "not_integrated",
-      "note": "Available artifact is Flying Toasters Pro (resident name TOASTPRO). Target this version; classic Flying Toasters is not separately identified.",
+      "note": "Available artifact is Flying Toasters Pro (resident name TOASTPRO). Target this version. Classic Flying Toasters is not separately identified. Linking with ADXPL300 and ADTOOL rejected a shared-data export prologue.",
       "artifacts": [
         {
           "role": "primary",

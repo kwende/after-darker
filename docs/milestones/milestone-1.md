@@ -36,16 +36,16 @@ It preserves the owner's order; order is not a mandated implementation sequence.
 | 2 | Rose | `AD30/ROSE.AD` | **Supported** with two named raw tables |
 | 3 | Spheres | `AD30/SPHERES.AD` | **Supported**: shaded color spheres, clearing after 100 spheres |
 | 4 | Aquatic Realm | `AD20/AQUA.AD` | **Supported** with [AD_RSRC and WIN87EM](../research/ad-rsrc-investigation.md#the-184-bytes). Verified fish, mirrored sprites, live playback and DLL cleanup. |
-| 5 | Clocks | `AD20/CLOCKS.AD`; `AD30/CLOX3.AD` is an alternative version | Unimplemented; prior loader barrier: additive relocation |
+| 5 | Clocks | `AD20/CLOCKS.AD`; `AD30/CLOX3.AD` is an alternative version | Unimplemented. Diagnostic clock and moving hands in an isolated build. Needs silent sound-file handling, two-pixel lines and live DOS time. |
 | 6 | Down the Drain | `AD20/DRAINO.AD` | **Supported** over a generated color pattern |
 | 7 | Fade Away | `AD20/FADE.AD` | **Supported**: Radar effect over a white image |
 | 8 | GeoBounce | `AD20/3DBOUNCE.AD` | **Supported**: shaded tetrahedron profile |
-| 9 | Globe | `AD20/GLOBE.AD` | Unimplemented; prior loader barrier: additive relocation |
+| 9 | Globe | `AD20/GLOBE.AD` | Unimplemented. Reached IsWindow. A null-window probe then reached lstrcpy. |
 | 10 | Gravity | `AD20/GRAV.AD` | **Supported**: four colored balls, silent |
 | 11 | Hard Rain | `AD20/RAIN.AD` | **Supported**: five-drop profile |
 | 12 | Lasers | `AD20/LASER.AD` | **Supported**: three-ray profile |
 | 13 | Magic | `AD20/MAGIC.AD` | **Supported**: 100-line trail, horizontal mirroring |
-| 14 | Marbles | `AD20/MARBLES.AD` | Unimplemented; prior loader barrier: additive relocation |
+| 14 | Marbles | `AD20/MARBLES.AD` | Unimplemented. Reached a GDI.EXE size check in AD_RSRC after LoadLibrary returned an error. |
 | 15 | Mondrian | `AD20/MONDRIAN.AD` | **Supported** |
 | 16 | Mountains | `AD20/MOUNTAIN.AD` | **Supported**. [Earth, complexity 3, zoom 50](../research/mountains.md). Thirteen settled landscapes in three minutes live. |
 | 17 | Nocturnes | `AD20/NOCTURNE.AD` | **Supported**: colored eye sprites |
@@ -55,9 +55,9 @@ It preserves the owner's order; order is not a mandated implementation sequence.
 | 21 | Spiral Gyra | `AD20/SGYRA.AD` | **Supported** |
 | 22 | Stained Glass | `AD20/STAINED.AD` | **Supported**: fixed color controls |
 | 23 | String Theory | `AD20/STRING.AD` | **Supported**: three groups of 100 strings |
-| 24 | Vertigo | `AD20/VERTIGO.AD` | Unimplemented; prior loader barrier: OS fixup |
+| 24 | Vertigo | `AD20/VERTIGO.AD` | Unimplemented. Reached RealizePalette on first draw. Palette work and cleanup remain. |
 | 25 | Wrap Around | `AD20/WRAP.AD` | **Supported** with direct RGB colors |
-| 26 | Flying Toasters | `AD30/TOASTER3.AD`, internally **Flying Toasters Pro** | Unimplemented; prior loader barrier: additive relocation |
+| 26 | Flying Toasters | `AD30/TOASTER3.AD`, internally **Flying Toasters Pro** | Unimplemented. Linking with ADXPL300 and ADTOOL rejected a shared-data export prologue. |
 
 “Prior loader barrier” refers to the September 20 execution audit of the same
 hash, not a newly executed probe or an exhaustive missing-feature list. The
@@ -127,8 +127,9 @@ in Mountains after retaining x87 sites. Penrose now uses the shared heap,
 polygon regions and its own instruction budget. Mountains now reuses the
 polygon scanlines and has per-DC fill mode, status text and a no-input policy.
 Aquatic Realm now runs with AD_RSRC and WIN87EM. Clocks, Globe and Marbles
-link to those same guest libraries. Their runtime requirements still need testing.
-Flying Toasters Pro still has a loader barrier.
+run those same guest libraries. [The five remaining probes](../research/after-aquatic.md)
+put Clocks first. Its original code completed the full lifecycle in a diagnostic
+build, and the hand coordinates provide a direct test of timekeeping.
 
 For the remaining choices, focus tracing and shared-service work on these names.
 Use the [WineVDM tracing assessment](../research/winevdm-tracing-assessment.md)

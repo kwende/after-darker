@@ -1,5 +1,15 @@
 # Current Status
 
+## December 24, 2026 - Clocks is the next candidate
+
+[Probes of the five remaining originals](research/after-aquatic.md) found
+that Clocks reuses Aquatic Realm's helper pair and unloads the same 184 bytes.
+In an isolated build, silent sound-file failure and a one-pixel approximation
+for a two-pixel pen produced a moving clock with frozen hands. Advancing the
+DOS date and time during drawing made the hands follow the test clock over
+two minute boundaries. Both 1,300-draw trials shut down cleanly. The production
+registry and milestone count are unchanged.
+
 ## December 24, 2026 - Aquatic Realm joins the supported collection
 
 [GMEM_SHARE ownership](win16-implementations.md#module-owned-global-memory)
