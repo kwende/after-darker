@@ -114,6 +114,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
             result.Instructions, result.OutstandingLocks, result.Calls.Count, LivePenCount, PeakPenCount, result.Diagnostics.ImportCalls)
         {
             RequiresWep = !embedded,
+            GuestLibraries = dependencies.Select(d => d.Library.Source.Name).ToArray(),
             LocalHeap = result.LocalHeap,
             GlobalHeap = result.GlobalHeap,
             IntermediateFrames = intermediateFrames?.TotalVisits ?? 0,
@@ -123,6 +124,10 @@ public partial class AfterDarkSession<TState> : IAnimationSession
             PeakBitmaps = drawing?.PeakBitmapCount ?? 0,
             LiveRegions = drawing?.LiveRegionCount ?? 0,
             PeakRegions = drawing?.PeakRegionCount ?? 0,
+            LivePalettes = drawing?.LivePaletteCount ?? 0,
+            PeakPalettes = drawing?.PeakPaletteCount ?? 0,
+            LiveScreenDcs = drawing?.LiveScreenDcCount ?? 0,
+            PeakScreenDcs = drawing?.PeakScreenDcCount ?? 0,
             LiveMemoryDcs = drawing?.LiveMemoryDcCount ?? 0,
             PeakMemoryDcs = drawing?.PeakMemoryDcCount ?? 0,
             BitmapBytes = drawing?.BitmapBytes ?? 0
@@ -151,7 +156,8 @@ public partial class AfterDarkSession<TState> : IAnimationSession
     /// <summary>Prepare/map a module without executing it. The caller owns this session with using.</summary>
     public AfterDarkSession(byte[] file, ModuleProfile<TState> profile, PlaybackOptions? options = null,
         bool enableDrawing = true, TextWriter? output = null, bool trace = false, int? instructionLimit = null,
-        DiagnosticOptions? diagnostics = null, SessionTiming? timing = null)
+        DiagnosticOptions? diagnostics = null, SessionTiming? timing = null,
+        IReadOnlyList<GuestLibrary>? libraries = null)
     {
         this.profile = profile;
         this.diagnostics = diagnostics ?? DiagnosticOptions.Recent;
@@ -176,19 +182,13 @@ public partial class AfterDarkSession<TState> : IAnimationSession
             drawing = new Win16Drawing();
             drawing.Register(AfterDarkHostContract.ReservedHdc, surface);
         }
-        NeImage image = NeReader.Read(file);
-        memoryLayout = new SessionMemoryLayout(image.Segments.Count);
         embedded = hash == SupportedModules.StarryNightSha256;
-        ushort? Constant(NeImport import) => embedded ? StarryNightProfile.ImportedConstant(import) : null;
-        if (image.Relocations.Any(r => r.Import is { } import && Constant(import) is not null &&
-                r.AddressType != NeFormat.AddressTypes.Offset16))
-            throw new InvalidDataException("Expected an offset-only KERNEL constant.");
-        importBindings = Win16Imports.BindImports(image.Imports.Where(import => Constant(import) is null),
-            Gateway, enableDrawing: drawing is not null, trapUnknown: embedded || profile.TrapUnknownImports);
-        var bindingsByImport = importBindings.ToDictionary(binding => binding.Import);
-        plan = NeLoadPlan.CreateWithImportResolver(file, NeLoadPlan.PlaceSegments(image),
-            import => Constant(import) is ushort value ? new(Gateway, value) : bindingsByImport[import].Address,
-            retainX87: embedded || profile.RetainX87, embeddedModule: embedded);
+        var linker = new GuestLinker(file, libraries ?? [], drawing is not null,
+            profile.TrapUnknownImports, profile.RetainX87, embedded);
+        memoryLayout = linker.Layout;
+        importBindings = linker.Bindings;
+        plan = linker.Root;
+        NeImage image = plan.Image;
         if (surface is not null && profile.FrameCheckpoints.Count > 0)
             intermediateFrames = new(profile.FrameCheckpoints, plan.ResolveCode, surface.RgbByteCount);
         automaticDataSegment = plan.Segments.Single(segment => segment.Source.Number == image.Header.AutomaticDataSegment);
@@ -214,8 +214,8 @@ public partial class AfterDarkSession<TState> : IAnimationSession
                 BinaryPrimitives.WriteUInt16LittleEndian(records.Module, region);
             }
             MapHostSegments(records);
-            services = CreateWindowsServices(image.Header.HeapBytes, records,
-                new(libraryDataSelector, new NeResourceCatalog(file, image)));
+            services = CreateWindowsServices(image.Header.HeapBytes, linker.WindowsFlags, records,
+                GuestModuleFiles.ForRoot(libraryDataSelector, file, image));
             if (hash == SupportedModules.RoseSha256) MapRoseResources();
             output.WriteLine($"2. HOST RECORDS: handle 0101 -> {HostData:X4}:{SystemOffset:X4}; handle 0102 -> {HostData:X4}:{ModuleOffset:X4}");
             output.WriteLine($"   Options {options.Width}x{options.Height}, speed={options.Speed}, clear={options.Clear}; empty environment {HostData:X4}:{EnvironmentOffset:X4}");
@@ -223,6 +223,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
             // Each caller executes a real CALL FAR and stores the returned AX itself.
             // MODULE's Pascal arguments are pushed left-to-right; RETF 6 removes them.
             byte[] callerBytes = new byte[SegmentedGuest.PageBytes];
+            PrepareDependencies(linker.Dependencies, callerBytes);
             if (!embedded)
             {
                 startupEnd = WriteCaller(callerBytes, StartupCaller, startup, StartupResult, null);
@@ -248,8 +249,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
             var stack = new Win16Stack(guest, Stack, EmptyStack);
             importGateway = new Win16ImportGateway(guest, importBindings, services, stack);
             guest.DispatchGateway = DispatchHostCall;
-            var dosDispatcher = new DosInterruptDispatcher(guest, this.timing, output);
-            guest.DispatchInterrupt = dosDispatcher.Dispatch;
+            guest.DispatchInterrupt = new GuestInterruptDispatcher(guest, this.timing, output).Dispatch;
 
         }
         catch
@@ -318,7 +318,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
         guest.Map(HostData, HostDataBase, hostBytes, code: false);
         if (!embedded) guest.Map(Stack, StackBase, new byte[SegmentedGuest.PageBytes], code: false);
 
-        int requiredBytes = importBindings.Max(binding => (int)binding.Address.Offset) + 2;
+        int requiredBytes = importBindings.Count == 0 ? 0 : importBindings.Max(binding => (int)binding.Address.Offset) + 2;
         byte[] gatewayBytes = new byte[Math.Max(SegmentedGuest.PageBytes, requiredBytes)];
         foreach (var binding in importBindings)
         {
@@ -330,7 +330,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
     }
 
     /// <summary>Give Windows services checked guest memory and registered global-block handles.</summary>
-    private Win16Api CreateWindowsServices(ushort heapBytes, (byte[] System, byte[] Module) records,
+    private Win16Api CreateWindowsServices(ushort heapBytes, ushort windowsFlags, (byte[] System, byte[] Module) records,
         Win16ModuleResources moduleResources)
     {
         int heapStart = Math.Max(automaticDataSegment.Source.FileBytes, automaticDataSegment.Source.MinimumAllocationBytes);
@@ -343,6 +343,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
         var apiState = new Win16ApiState(guest, heapReservation, environmentAddress, clock: timing.Clock,
             localHeapCapacityBytes: heapCapacity)
         {
+            WindowsFlags = windowsFlags,
             Drawing = drawing,
             ModuleResources = moduleResources
         };
@@ -358,6 +359,8 @@ public partial class AfterDarkSession<TState> : IAnimationSession
         RequireState(SessionState.Loaded);
         try
         {
+            StartDependencies();
+            long interruptsBeforeModule = guest.InterruptCount;
             if (!embedded)
             {
                 PhaseResult startup = RunPhase("DLL startup", StartupCaller, startupEnd, StartupResult, libraryDataSelector);
@@ -378,11 +381,15 @@ public partial class AfterDarkSession<TState> : IAnimationSession
                 throw new InvalidOperationException("Module rejected the supplied compatibility fields; INITIALIZE will not run.");
             // PREINITIALIZE's AX is incidental in this binary; the compatibility
             // variable above is the meaningful proof, not an invented success code.
-            PhaseResult initialized = RunPhase("INITIALIZE", InitializeCaller, initializeEnd, InitializeResult, HostData);
+            PhaseResult initialized = RunPhase("INITIALIZE", InitializeCaller, initializeEnd, InitializeResult, HostData,
+                profile.InitializeServiceExitLimit, profile.InitializeTimeLimit);
             if (initialized.StoredAx != 0) throw new InvalidOperationException($"{ModuleName} INITIALIZE failed with code {initialized.StoredAx}.");
             profile.ValidateInitialized(initialized.State, options, HostData, services.State.LastReturnedTick);
-            if (guest.InterruptCount != 3 || services.State.Blocks.OutstandingLocks != 0)
-                throw new InvalidOperationException("Initialization clock/lock invariants failed.");
+            long moduleInterrupts = guest.InterruptCount - interruptsBeforeModule;
+            if (moduleInterrupts != profile.ExpectedInitializationInterrupts || services.State.Blocks.OutstandingLocks != 0)
+                throw new InvalidOperationException($"Initialization clock/lock invariants failed. " +
+                    $"Expected {profile.ExpectedInitializationInterrupts} module interrupts and no locks, " +
+                    $"observed {moduleInterrupts} interrupts and {services.State.Blocks.OutstandingLocks} locks.");
             output.WriteLine($"4. GUEST STATE: {initialized.State}");
             State = SessionState.Initialized;
             return initialized;
@@ -429,17 +436,23 @@ public partial class AfterDarkSession<TState> : IAnimationSession
             {
                 PhaseResult wep = RunPhase("WEP", WepCaller, wepEnd, WepResult, HostData);
                 if (wep.StoredAx != 1) throw new InvalidOperationException("Module WEP did not return success.");
+                ReleaseModuleBlocks(plan);
             }
+            StopDependencies();
             if (services.LoadedResourceCount != 0) throw new InvalidOperationException("Module shutdown leaked raw resources.");
             if (LivePenCount != 0) throw new InvalidOperationException("Module shutdown leaked guest pens.");
             if (LiveBrushCount != 0) throw new InvalidOperationException("Module shutdown leaked guest brushes.");
             if (drawing?.LiveRegionCount > 0) throw new InvalidOperationException("Module shutdown leaked guest regions.");
+            if (drawing?.LivePaletteCount > 0) throw new InvalidOperationException("Module shutdown leaked guest palettes.");
+            if (drawing?.LiveScreenDcCount > 0) throw new InvalidOperationException("Module shutdown leaked guest screen DCs.");
             if (drawing?.LiveMemoryDcCount > 0 || drawing?.LiveBitmapCount > 0 || drawing?.BitmapBytes > 0)
                 throw new InvalidOperationException("Module shutdown leaked guest bitmap/DC resources.");
             if (services.State.LocalHeap?.Snapshot().Allocations.Count > 0)
                 throw new InvalidOperationException("Module shutdown leaked local heap allocations.");
-            if (services.State.Blocks.HeapSnapshot().LiveBlocks != 0)
-                throw new InvalidOperationException("Module shutdown leaked global heap allocations.");
+            var heap = services.State.Blocks.HeapSnapshot();
+            if (heap.LiveBlocks != 0)
+                throw new InvalidOperationException($"Module shutdown leaked global heap allocations. " +
+                    $"{heap.LiveBlocks} blocks ({heap.LiveBytes} bytes) remain after {heap.Allocations} allocations and {heap.Frees} frees.");
             State = SessionState.Closed;
         }
         catch
@@ -549,22 +562,27 @@ public partial class AfterDarkSession<TState> : IAnimationSession
 
     /// <summary>Run the guest caller, check restored stack and DS, and observe the original DLL globals.</summary>
     private PhaseResult RunPhase(string name, ushort begin, ushort end, ushort resultOffset, ushort expectedDs,
-        int serviceExitLimit = SegmentedGuest.DefaultServiceExitLimit)
+        int serviceExitLimit = SegmentedGuest.DefaultServiceExitLimit, TimeSpan? executionTimeLimit = null)
     {
         // A presenter runs while the CPU is stopped inside an unfinished far call.
         // It may copy supplied pixels, but cannot start another call or dispose
         // the engine. Keep that invariant explicit rather than relying on the UI.
         if (executingPhase) throw new InvalidOperationException("A guest call is already active.");
         executingPhase = true;
-        try { return ExecuteAndObservePhase(name, begin, end, resultOffset, expectedDs, serviceExitLimit); }
+        try
+        {
+            return ExecuteAndObservePhase(name, begin, end, resultOffset, expectedDs, serviceExitLimit,
+                executionTimeLimit ?? SegmentedGuest.DefaultExecutionTimeLimit);
+        }
         finally { executingPhase = false; }
     }
 
     /// <summary>Execute the bounded caller and verify its return frame before recording module state.</summary>
     private PhaseResult ExecuteAndObservePhase(string name, ushort begin, ushort end, ushort resultOffset,
-        ushort expectedDs, int serviceExitLimit)
+        ushort expectedDs, int serviceExitLimit, TimeSpan executionTimeLimit)
     {
-        var returned = guest.RunUntil(name, new(Caller, begin), new(Caller, end), Math.Max(serviceExitLimit, profile.ServiceExitLimit));
+        var returned = guest.RunUntil(name, new(Caller, begin), new(Caller, end),
+            Math.Max(serviceExitLimit, profile.ServiceExitLimit), executionTimeLimit);
         ushort stored = BinaryPrimitives.ReadUInt16LittleEndian(guest.Read(new(HostData, resultOffset), 2));
         if (returned.Ss != Stack || returned.Sp != EmptyStack || returned.Bp != 0 || returned.Ds != expectedDs || stored != returned.Ax)
             throw new InvalidOperationException($"{name}: unbalanced stack, changed caller DS, or mismatched guest store: {returned}.");
@@ -587,7 +605,11 @@ public partial class AfterDarkSession<TState> : IAnimationSession
         importCalls[call.Binding.Name] = total == long.MaxValue ? total : total + 1;
         intermediateFrames?.AfterImport(call.Phase, call.After.Pc, call.Binding.Import, surface!, IntermediateFrameReady);
         if (output != TextWriter.Null)
-            output.WriteLine($"   {call.Phase}: {call.Binding.Name}({string.Join(",", call.Arguments.Select(argument => argument.ToString("X4")))}) -> {call.Returned:X8}; RETF {call.Binding.ArgumentBytes}, resume {call.After.Pc}");
+        {
+            string farReturn = call.Binding.CallingConvention == Win16CallingConvention.Cdecl
+                ? "RETF" : $"RETF {call.Binding.ArgumentBytes}";
+            output.WriteLine($"   {call.Phase}: {call.Binding.Name}({string.Join(",", call.Arguments.Select(argument => argument.ToString("X4")))}) -> {call.Returned:X8}; {farReturn}, resume {call.After.Pc}");
+        }
     }
 
     /// <summary>Choose the lifecycle call's Pascal arguments, then encode a real x86 caller.</summary>

@@ -11,7 +11,7 @@ namespace AfterDarker.Core.Win16;
 /// </remarks>
 public static class Win16ApiDispatcher
 {
-    /// <summary>Invoke exactly the service described by a known binding using its Pascal argument order.</summary>
+    /// <summary>Invoke exactly the service described by a known binding using its fixed argument words.</summary>
     public static Win16Imports.Reply Invoke(Win16Api api, Win16Imports.ImportEntry entry,
         IReadOnlyList<ushort> argumentWords, Win16CallContext context = default)
     {
@@ -24,13 +24,22 @@ public static class Win16ApiDispatcher
             throw new ArgumentException($"Wrong argument count for {entry.Name}.");
         }
 
-        var arguments = new Win16ArgumentReader(argumentWords);
+        var arguments = new Win16ArgumentReader(argumentWords, entry.CallingConvention);
         switch (entry.Implementation)
         {
+            case Win16Imports.Handler.Wsprintf:
+                return new(api.Wsprintf(arguments.ReadFarPointer(), arguments.ReadFarPointer(),
+                    context.ReadVariableWord ?? throw new InvalidOperationException("Missing wsprintf argument reader.")));
             case Win16Imports.Handler.GetAsyncKeyState:
                 return new(api.GetAsyncKeyState(arguments.ReadSignedWord()));
+            case Win16Imports.Handler.SetStretchBltMode:
+                return new(api.SetStretchBltMode(arguments.ReadWord(), arguments.ReadSignedWord()));
             case Win16Imports.Handler.SetPolyFillMode:
                 return new(api.SetPolyFillMode(arguments.ReadWord(), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.SetTextAlign:
+                return new(api.SetTextAlign(arguments.ReadWord(), arguments.ReadWord()));
+            case Win16Imports.Handler.GetTextExtent:
+                return new(api.GetTextExtent(arguments.ReadWord(), arguments.ReadFarPointer(), arguments.ReadSignedWord()));
             case Win16Imports.Handler.TextOut:
                 return BooleanResult(api.TextOut(arguments.ReadWord(), arguments.ReadSignedWord(),
                     arguments.ReadSignedWord(), arguments.ReadFarPointer(), arguments.ReadSignedWord()));
@@ -105,12 +114,28 @@ public static class Win16ApiDispatcher
                     ushort heapBytes = arguments.ReadWord();
                     return BooleanResult(api.LocalInit(dataSelector, heapStart, heapBytes));
                 }
+            case Win16Imports.Handler.LockSegment:
+                return new(api.LockSegment(context.DataSelector, arguments.ReadWord()));
+            case Win16Imports.Handler.UnlockSegment:
+                return BooleanResult(api.UnlockSegment(context.DataSelector, arguments.ReadWord()));
             case Win16Imports.Handler.GetVersion:
                 return new(api.GetVersion());
+            case Win16Imports.Handler.GetWinFlags:
+                return new(api.GetWinFlags());
+            case Win16Imports.Handler.LoadLibrary:
+                return new(api.LoadLibrary(arguments.ReadFarPointer()));
+            case Win16Imports.Handler.GetModuleFileName:
+                return new(api.GetModuleFileName(arguments.ReadWord(), arguments.ReadFarPointer(), arguments.ReadSignedWord()));
+            case Win16Imports.Handler.GetPrivateProfileString:
+                return new(api.GetPrivateProfileString(arguments.ReadFarPointer(), arguments.ReadFarPointer(),
+                    arguments.ReadFarPointer(), arguments.ReadFarPointer(), arguments.ReadSignedWord(), arguments.ReadFarPointer()));
             case Win16Imports.Handler.GlobalAlloc:
-                return new(api.GlobalAlloc((GlobalMemoryFlags)arguments.ReadWord(), arguments.ReadDoubleWord()));
+                return new(api.GlobalAlloc((GlobalMemoryFlags)arguments.ReadWord(), arguments.ReadDoubleWord(),
+                    context.CallerCodeSelector));
             case Win16Imports.Handler.GlobalFree:
                 return new(api.GlobalFree(arguments.ReadWord()));
+            case Win16Imports.Handler.GlobalHandle:
+                return new(api.GlobalHandle(arguments.ReadWord()));
             case Win16Imports.Handler.GlobalWire:
                 return new(PackFarPointer(api.GlobalWire(arguments.ReadWord())));
             case Win16Imports.Handler.GlobalUnWire:
@@ -137,6 +162,12 @@ public static class Win16ApiDispatcher
                 }
             case Win16Imports.Handler.CreateSolidBrush:
                 return new Win16Imports.Reply(api.CreateSolidBrush(arguments.ReadDoubleWord()));
+            case Win16Imports.Handler.GetDC:
+                return new(api.GetDC(arguments.ReadWord()));
+            case Win16Imports.Handler.ReleaseDC:
+                return BooleanResult(api.ReleaseDC(arguments.ReadWord(), arguments.ReadWord()));
+            case Win16Imports.Handler.GetDeviceCaps:
+                return new(unchecked((ushort)api.GetDeviceCaps(arguments.ReadWord(), arguments.ReadSignedWord())));
             case Win16Imports.Handler.GetWindowOrg:
                 return new Win16Imports.Reply(api.GetWindowOrg(arguments.ReadWord()));
             case Win16Imports.Handler.SetWindowOrg:
@@ -145,6 +176,11 @@ public static class Win16ApiDispatcher
                 return new(api.SetROP2(arguments.ReadWord(), arguments.ReadWord()));
             case Win16Imports.Handler.SetPixel:
                 return new(api.SetPixel(arguments.ReadWord(), arguments.ReadSignedWord(), arguments.ReadSignedWord(), arguments.ReadDoubleWord()));
+            case Win16Imports.Handler.StretchDIBits:
+                return new(api.StretchDIBits(arguments.ReadWord(),
+                    arguments.ReadSignedWord(), arguments.ReadSignedWord(), arguments.ReadSignedWord(), arguments.ReadSignedWord(),
+                    arguments.ReadSignedWord(), arguments.ReadSignedWord(), arguments.ReadSignedWord(), arguments.ReadSignedWord(),
+                    arguments.ReadFarPointer(), arguments.ReadFarPointer(), arguments.ReadWord(), arguments.ReadDoubleWord()));
             case Win16Imports.Handler.BitBlt:
                 {
                     ushort destinationHdc = arguments.ReadWord();
@@ -183,6 +219,10 @@ public static class Win16ApiDispatcher
                     ushort objectHandle = arguments.ReadWord();
                     return new Win16Imports.Reply(api.SelectObject(deviceContext, objectHandle));
                 }
+            case Win16Imports.Handler.CreatePalette:
+                return new(api.CreatePalette(arguments.ReadFarPointer()));
+            case Win16Imports.Handler.SelectPalette:
+                return new(api.SelectPalette(arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord() != 0));
             case Win16Imports.Handler.DeleteObject:
                 return BooleanResult(api.DeleteObject(arguments.ReadWord()));
             case Win16Imports.Handler.MoveTo:
@@ -223,6 +263,14 @@ public static class Win16ApiDispatcher
                 }
             case Win16Imports.Handler.CreateCompatibleDC:
                 return new(api.CreateCompatibleDC(arguments.ReadWord()));
+            case Win16Imports.Handler.GetBitmapBits:
+                return new(api.GetBitmapBits(arguments.ReadWord(), unchecked((int)arguments.ReadDoubleWord()), arguments.ReadFarPointer()));
+            case Win16Imports.Handler.SetBitmapBits:
+                return new(api.SetBitmapBits(arguments.ReadWord(), arguments.ReadDoubleWord(), arguments.ReadFarPointer()));
+            case Win16Imports.Handler.CreateBitmap:
+                // The Win16 BYTE parameters each occupy a Pascal word. Only AL was set by AQUA.
+                return new(api.CreateBitmap(arguments.ReadSignedWord(), arguments.ReadSignedWord(),
+                    unchecked((byte)arguments.ReadWord()), unchecked((byte)arguments.ReadWord()), arguments.ReadFarPointer()));
             case Win16Imports.Handler.CreateCompatibleBitmap:
                 return new(api.CreateCompatibleBitmap(arguments.ReadWord(), arguments.ReadWord(), arguments.ReadWord()));
             case Win16Imports.Handler.DeleteDC:

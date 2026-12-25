@@ -1,13 +1,14 @@
+using System.Buffers.Binary;
 using AfterDarker.Core.Ne;
 using AfterDarker.Core.Win16;
 using UnicornEngine.Const;
 
 namespace AfterDarker.Runtime;
 
-/// <summary>Reads imported-call frames and performs the stack/control-flow part of a far Pascal return.</summary>
+/// <summary>Reads imported-call frames and performs the stack/control-flow part of a far return.</summary>
 /// <remarks>
 /// This models the supported same-privilege, non-wrapping stack, not a general x86 stack.
-/// CALL FAR has already pushed IP and CS when the gateway is reached. We simulate RETF n
+/// CALL FAR has already pushed IP and CS when the gateway is reached. We simulate RETF or RETF n
 /// because the mocked Windows function has no guest epilogue to execute.
 /// See docs/runtime-code-map.md#following-one-mocked-call for the byte layout.
 /// </remarks>
@@ -16,26 +17,47 @@ namespace AfterDarker.Runtime;
 /// <param name="emptyStackPointer">Upper bound of the caller's descending stack, not the current SP.</param>
 public sealed class Win16Stack(SegmentedGuest guest, ushort stackSelector, ushort emptyStackPointer)
 {
-    /// <summary>Validate SS:SP, decode arguments, and check the saved return address before running a service.</summary>
+    private const int FarReturnBytes = 2 * sizeof(ushort);
+
+    /// <summary>Read a fixed Pascal frame, as used by the early lessons.</summary>
+    public Win16CallFrame ReadCallFrame(int argumentBytes, string functionName) =>
+        ReadCallFrame(argumentBytes, functionName, Win16CallingConvention.Pascal);
+
+    /// <summary>Validate SS:SP, decode fixed arguments, and check the saved return address before running a service.</summary>
     /// <param name="argumentBytes">Byte count from the import signature, excluding the four-byte far return.</param>
     /// <param name="functionName">Symbol included in diagnostics when the frame is invalid.</param>
-    public Win16CallFrame ReadCallFrame(int argumentBytes, string functionName)
+    /// <param name="convention">Parameter order and cleanup for this import.</param>
+    public Win16CallFrame ReadCallFrame(int argumentBytes, string functionName, Win16CallingConvention convention)
     {
         SegmentedGuest.CpuState registers = guest.Snapshot();
-        const int maximumArgumentBytes = ushort.MaxValue - FarPascalWordFrame.ReturnAddressBytes;
-        if (argumentBytes < 0 || argumentBytes > maximumArgumentBytes || argumentBytes % sizeof(ushort) != 0)
+        const int maximumArgumentBytes = ushort.MaxValue - FarReturnBytes;
+        if (convention is not (Win16CallingConvention.Pascal or Win16CallingConvention.Cdecl) ||
+            argumentBytes < 0 || argumentBytes > maximumArgumentBytes || argumentBytes % sizeof(ushort) != 0)
         {
-            throw new InvalidOperationException($"Invalid far Pascal signature for {functionName}.");
+            throw new InvalidOperationException($"Invalid far {convention} signature for {functionName}.");
         }
 
-        int frameBytes = FarPascalWordFrame.ReturnAddressBytes + argumentBytes;
+        int frameBytes = FarReturnBytes + argumentBytes;
         if (registers.Ss != stackSelector || registers.Sp + frameBytes > emptyStackPointer)
         {
-            throw new InvalidOperationException($"Invalid far Pascal frame for {functionName}.");
+            throw new InvalidOperationException($"Invalid far {convention} frame for {functionName}.");
         }
 
         var stackAddress = new FarPointer16(stackSelector, registers.Sp);
-        var decodedFrame = new FarPascalWordFrame(guest.Read(stackAddress, frameBytes));
+        byte[] bytes = guest.Read(stackAddress, frameBytes);
+        if (convention == Win16CallingConvention.Cdecl)
+        {
+            // Increasing addresses already follow source order. Each far pointer is offset, selector.
+            var target = new FarPointer16(BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2)),
+                BinaryPrimitives.ReadUInt16LittleEndian(bytes));
+            guest.RequireCode(target, 1);
+            ushort[] words = new ushort[argumentBytes / sizeof(ushort)];
+            for (int i = 0; i < words.Length; i++)
+                words[i] = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(FarReturnBytes + i * sizeof(ushort)));
+            return new(target, Array.AsReadOnly(words), checked((ushort)(registers.Sp + FarReturnBytes)));
+        }
+
+        var decodedFrame = new FarPascalWordFrame(bytes);
         ushort[] arguments = new ushort[decodedFrame.ArgumentCount];
         for (int argumentIndex = 0; argumentIndex < arguments.Length; argumentIndex++)
         {
@@ -48,7 +70,15 @@ public sealed class Win16Stack(SegmentedGuest guest, ushort stackSelector, ushor
             decodedFrame.StackPointerAfterReturn(registers.Sp));
     }
 
-    /// <summary>Simulate RETF plus Pascal callee cleanup; result registers are handled separately.</summary>
+    /// <summary>Read one more word on the validated caller stack without wrapping or crossing its top.</summary>
+    internal ushort ReadVariableWord(int offset)
+    {
+        if (offset < 0 || offset > emptyStackPointer - sizeof(ushort))
+            throw new InvalidOperationException("Variable argument exceeds the guest stack.");
+        return BinaryPrimitives.ReadUInt16LittleEndian(guest.Read(new(stackSelector, (ushort)offset), sizeof(ushort)));
+    }
+
+    /// <summary>Simulate the decoded far return. Only Pascal removes arguments here.</summary>
     /// <remarks>
     /// Moving SP removes the frame logically; it does not erase stack bytes.
     /// SS stays unchanged. EIP is the engine's offset register and receives the saved 16-bit IP.

@@ -31,16 +31,21 @@ public sealed class BitmapOwnershipTests
     }
 
     [TestMethod]
-    public void CompatibleDcStartsWithDefaultAttributesAndMonochromeRequestsFailExplicitly()
+    public void CompatibleDcStartsWithDefaultAttributesAndAllocatesWithoutSelecting()
     {
         var drawing = new Win16Drawing(); drawing.Register(1, new(8, 8));
         drawing.SetWindowOrg(1, 4, -6); drawing.SetROP2(1, 7); drawing.MoveTo(1, 3, 4);
         ushort memory = drawing.CreateCompatibleDC(1);
         Assert.AreEqual(0u, drawing.GetWindowOrg(memory));
         Assert.AreEqual((ushort)13, drawing.SetROP2(memory, 13)); Assert.AreEqual(0u, drawing.MoveTo(memory, 0, 0));
-        Assert.Throws<NotSupportedException>(() => drawing.CreateCompatibleBitmap(memory, 1, 1));
+        ushort mask = drawing.CreateCompatibleBitmap(memory, 17, 2);
+        Assert.AreNotEqual((ushort)0, mask);
+        Assert.AreEqual(17 * 2 * 3, drawing.BitmapBytes);
+        Assert.IsTrue(drawing.DeleteObject(mask));
+        Assert.Throws<ArgumentException>(() => drawing.CopyBitmapPixels(mask));
         Assert.Throws<NotSupportedException>(() => drawing.SetPixel(memory, 0, 0, 0xFFFFFF));
-        Assert.Throws<NotSupportedException>(() => drawing.CreateCompatibleBitmap(1, 0, 1));
+        Assert.AreEqual(Win16Drawing.DefaultBitmapHandle, drawing.CreateCompatibleBitmap(1, 0, 1));
+        Assert.AreEqual(Win16Drawing.DefaultBitmapHandle, drawing.CreateCompatibleBitmap(memory, 2, 0));
         Assert.Throws<NotSupportedException>(() => drawing.CreateCompatibleDC(99));
         Assert.AreEqual((ushort)0, drawing.CreateCompatibleBitmap(1, ushort.MaxValue, 4));
         Assert.Throws<ArgumentException>(() => drawing.Register(0x500, new(8, 8)));

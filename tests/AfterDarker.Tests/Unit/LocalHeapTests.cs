@@ -170,6 +170,8 @@ public sealed class LocalHeapTests
         Assert.Throws<InvalidOperationException>(() => first.LocalAlloc(Selector, 0, 4));
         Assert.IsTrue(first.LocalInit(Selector, 0, 32));
         Assert.IsFalse(second.LocalInit(Selector, 0, 32));
+        Assert.AreEqual((byte)1, first.State.SegmentLockCount(Selector));
+        Assert.AreEqual((byte)0, second.State.SegmentLockCount(Selector));
         Assert.Throws<InvalidOperationException>(() => second.LocalAlloc(Selector, 0, 4));
         Assert.Throws<NotSupportedException>(() => first.LocalAlloc(0x48, 0, 4));
         ushort handle = first.LocalAlloc(Selector, LocalMemoryFlags.Moveable, 8);
@@ -179,6 +181,40 @@ public sealed class LocalHeapTests
         Assert.AreEqual(new FarPointer16(Selector, Start), first.LocalLock(Selector, handle));
         first.LocalFree(Selector, handle);
         Assert.AreEqual(0, first.State.LocalHeap!.Snapshot().Allocations.Count);
+    }
+
+    [TestMethod]
+    public void ReleasingTheInitialSegmentLockPreservesTheHeapAndItsLockedAllocation()
+    {
+        var api = new Win16Api(new Win16ApiState(new Memory(), new(new(Selector, Start), 32)));
+        Assert.AreEqual((byte)0, api.State.SegmentLockCount(Selector));
+        Assert.IsTrue(api.LocalInit(Selector, 0, 32));
+        Assert.Throws<NotSupportedException>(() => api.LocalInit(Selector, 0, 32));
+        ushort handle = api.LocalAlloc(Selector, LocalMemoryFlags.Moveable, 4);
+        var pointer = api.LocalLock(Selector, handle);
+        byte[] payload = [1, 2, 3, 4];
+        api.State.Memory.Write(pointer, payload);
+
+        Assert.IsFalse(api.UnlockSegment(Selector, ushort.MaxValue));
+        Assert.Throws<InvalidOperationException>(() => api.UnlockSegment(Selector, Selector));
+        Assert.AreEqual((byte)0, api.State.SegmentLockCount(Selector));
+        Assert.AreEqual(1, api.State.LocalHeap!.Snapshot().OutstandingLocks);
+        CollectionAssert.AreEqual(payload, api.State.Memory.Read(pointer, payload.Length));
+        Assert.AreEqual((ushort)0, api.LocalUnlock(Selector, handle));
+        Assert.AreEqual((ushort)0, api.LocalFree(Selector, handle));
+    }
+
+    [TestMethod]
+    public void SegmentLockOverflowFailsWithoutWrappingOrLosingLocks()
+    {
+        var api = new Win16Api(new Win16ApiState(new Memory(), new(new(Selector, Start), 32)));
+        Assert.IsTrue(api.LocalInit(Selector, 0, 32));
+        for (int i = 1; i < byte.MaxValue; i++)
+            Assert.AreEqual(Selector, api.LockSegment(Selector, ushort.MaxValue));
+        Assert.AreEqual((ushort)0, api.LockSegment(Selector, ushort.MaxValue));
+        Assert.AreEqual(byte.MaxValue, api.State.SegmentLockCount(Selector));
+        Assert.IsTrue(api.UnlockSegment(Selector, ushort.MaxValue));
+        Assert.AreEqual((int)byte.MaxValue - 1, (int)api.State.SegmentLockCount(Selector));
     }
 
     [TestMethod]

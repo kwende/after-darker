@@ -1,8 +1,9 @@
-# Display-only ordinal/name/kind facts from docs/research/ad-imports.csv (Wine 10.0).
+# Display-only ordinal/name/kind facts from docs/research/ad-imports.csv and the AD_RSRC investigation (Wine 10.0).
 GDI	1	SetBkColor	pascal
 GDI	2	SetBkMode	pascal
 GDI	4	SetROP2	pascal
 GDI	6	SetPolyFillMode	pascal
+GDI	7	SetStretchBltMode	pascal
 GDI	9	SetTextColor	pascal
 GDI	11	SetWindowOrg	pascal
 GDI	19	LineTo	pascal
@@ -34,6 +35,7 @@ GDI	65	CreateRectRgnIndirect	pascal
 GDI	66	CreateSolidBrush	pascal
 GDI	68	DeleteDC	pascal
 GDI	69	DeleteObject	pascal
+GDI	74	GetBitmapBits	pascal
 GDI	80	GetDeviceCaps	pascal
 GDI	82	GetObject	pascal
 GDI	83	GetPixel	pascal
@@ -42,12 +44,14 @@ GDI	91	GetTextExtent	pascal
 GDI	97	GetWindowOrg	pascal
 GDI	99	LPtoDP	pascal
 GDI	101	OffsetRgn	pascal
+GDI	106	SetBitmapBits	pascal
 GDI	134	GetRgnBox	pascal
 GDI	181	RectInRegionOld	pascal
 GDI	346	SetTextAlign	pascal
 GDI	360	CreatePalette	pascal
 GDI	364	SetPaletteEntries	pascal
 GDI	367	AnimatePalette	pascal
+GDI	439	StretchDIBits	pascal
 GDI	442	CreateDIBitmap	pascal
 GDI	443	SetDIBitsToDevice	pascal
 KERNEL	1	FatalExit	stub
@@ -102,6 +106,9 @@ USER	34	EnableWindow	pascal
 USER	38	GetWindowTextLength	pascal
 USER	47	IsWindow	pascal
 USER	56	MoveWindow	pascal
+# AD_RSRC screen DC imports from Wine 10.0 user.exe16.spec.
+USER	66	GetDC	pascal
+USER	68	ReleaseDC	pascal
 USER	72	SetRect	pascal
 USER	74	CopyRect	pascal
 USER	75	IsRectEmpty	pascal
@@ -126,6 +133,8 @@ USER	244	EqualRect	pascal
 USER	249	GetAsyncKeyState	pascal
 USER	282	SelectPalette	pascal
 USER	283	RealizePalette	pascal
+# AD_RSRC variadic formatter from Wine 10.0 user.exe16.spec.
+USER	420	_wsprintf	varargs
 USER	421	wvsprintf	pascal
 USER	430	lstrcmp	pascal
 WIN87EM	1	_fpMath	pascal

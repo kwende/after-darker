@@ -16,7 +16,7 @@ namespace AfterDarker.Runtime;
 public sealed partial class SegmentedGuest : IGuestMemory16, IGuestSegmentPool, IDisposable
 {
     /// <summary>Static code/data/host mappings. The fixed-size GDT also reserves a separate data segment pool.</summary>
-    public const int PageBytes = 0x1000, DescriptorBytes = 8, MaximumSegments = 32;
+    public const int PageBytes = 0x1000, DescriptorBytes = IGuestSegmentPool.SelectorIncrement, MaximumSegments = 32;
     /// <summary>Absolute guard for profile limits and explicit diagnostic overrides.</summary>
     public const int MaximumInstructionLimit = 8_000_000;
     private const uint GdtBase = 0x300000;
@@ -157,12 +157,22 @@ public sealed partial class SegmentedGuest : IGuestMemory16, IGuestSegmentPool, 
 
     /// <summary>Default maximum number of host service exits within one bounded invocation.</summary>
     public const int DefaultServiceExitLimit = 128;
+    /// <summary>Upper bound for an explicitly selected budget. AQUA needs nearly 7,000 exits through its first composition.</summary>
+    internal const int MaximumServiceExitLimit = 8_192;
+    internal static readonly TimeSpan DefaultExecutionTimeLimit = TimeSpan.FromSeconds(5);
 
     /// <summary>Execute until the caller completion address, dispatching and resuming bounded service exits.</summary>
     public CpuState RunUntil(string phase, FarPointer16 start, FarPointer16 end,
-        int serviceExitLimit = DefaultServiceExitLimit)
+        int serviceExitLimit = DefaultServiceExitLimit) =>
+        RunUntil(phase, start, end, serviceExitLimit, DefaultExecutionTimeLimit);
+
+    /// <summary>Bound the accumulated time spent in native execution across all host-service resumes.</summary>
+    internal CpuState RunUntil(string phase, FarPointer16 start, FarPointer16 end,
+        int serviceExitLimit, TimeSpan executionTimeLimit)
     {
-        if (serviceExitLimit is < 1 or > 4096) throw new ArgumentOutOfRangeException(nameof(serviceExitLimit));
+        if (executionTimeLimit <= TimeSpan.Zero || executionTimeLimit > TimeSpan.FromSeconds(15))
+            throw new ArgumentOutOfRangeException(nameof(executionTimeLimit));
+        if (serviceExitLimit is < 1 or > MaximumServiceExitLimit) throw new ArgumentOutOfRangeException(nameof(serviceExitLimit));
         // Budgets apply to each bounded host invocation. Keeping a lifetime
         // counter is useful diagnostics, but must not kill a healthy animation
         // merely because many completed DRAWFRAME calls preceded this one.
@@ -178,7 +188,7 @@ public sealed partial class SegmentedGuest : IGuestMemory16, IGuestSegmentPool, 
         long resume = start.Offset;
         while (true)
         {
-            if (executionTime > TimeSpan.FromSeconds(5))
+            if (executionTime > executionTimeLimit)
                 throw new InvalidOperationException($"{Phase}: service/time budget exhausted.");
             gatewayReached = false;
             interrupt = null;
@@ -232,7 +242,7 @@ public sealed partial class SegmentedGuest : IGuestMemory16, IGuestSegmentPool, 
         (DispatchInterrupt ?? throw new NotSupportedException("No interrupt handler installed."))(number);
         CpuState after = Snapshot();
         if (after.Pc != atHook.Pc || after.Sp != atHook.Sp || after.Ss != atHook.Ss || after.Flags != atHook.Flags)
-            throw new InvalidOperationException("DOS handler changed control flow, stack, or flags.");
+            throw new InvalidOperationException("Interrupt handler changed control flow, stack, or flags.");
         interrupts.Add(new(number, before, atHook, after));
     }
 

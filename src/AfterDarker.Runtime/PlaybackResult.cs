@@ -23,15 +23,33 @@ public sealed record PlaybackResult(string ModuleName, IReadOnlyList<PlaybackPha
     /// <summary>DLLs export WEP. The embedded Starry Night dispatcher has CLOSE only.</summary>
     public bool RequiresWep { get; init; } = true;
 
+    /// <summary>Guest library names in startup order. Their WEP calls must follow the root's in reverse.</summary>
+    public IReadOnlyList<string> GuestLibraries { get; init; } = [];
+
     /// <summary>Verify the actual final call sequence without inventing an EXE exit code.</summary>
-    public bool HasShutdownEvidence => RequiresWep
-        ? Phases is [.., { Name: "CLOSE" }, { Name: "WEP", StoredAx: 1 }]
-        : Phases is [.., { Name: "CLOSE" }];
+    public bool HasShutdownEvidence
+    {
+        get
+        {
+            int end = Phases.Count;
+            foreach (var name in GuestLibraries)
+            {
+                if (end == 0 || Phases[--end] is not { StoredAx: 1 } phase || phase.Name != $"{name} WEP")
+                    return false;
+            }
+            if (RequiresWep && (end == 0 || Phases[--end] is not { Name: "WEP", StoredAx: 1 })) return false;
+            return end > 0 && Phases[end - 1].Name == "CLOSE";
+        }
+    }
 
     /// <summary>Owned clipping-region handles remaining; copied DC clips are excluded.</summary>
     public int LiveRegions { get; init; }
     /// <summary>Maximum simultaneous owned clipping regions.</summary>
     public int PeakRegions { get; init; }
+    /// <summary>Guest-owned logical palettes remaining, zero after successful shutdown.</summary>
+    public int LivePalettes { get; init; }
+    /// <summary>Maximum simultaneous logical palettes in this guest.</summary>
+    public int PeakPalettes { get; init; }
     /// <summary>Owned brushes remaining; zero after successful guest shutdown.</summary>
     public int LiveBrushes { get; init; }
     /// <summary>Maximum simultaneous owned brushes, excluding stock objects.</summary>
@@ -44,6 +62,10 @@ public sealed record PlaybackResult(string ModuleName, IReadOnlyList<PlaybackPha
     public int LiveMemoryDcs { get; init; }
     /// <summary>Largest number of simultaneously owned memory DCs.</summary>
     public int PeakMemoryDcs { get; init; }
+    /// <summary>Common screen DCs still borrowed through GetDC, zero after successful shutdown.</summary>
+    public int LiveScreenDcs { get; init; }
+    /// <summary>Maximum simultaneous GetDC borrows in this guest.</summary>
+    public int PeakScreenDcs { get; init; }
     /// <summary>Bytes currently owned by guest bitmap storage.</summary>
     public int BitmapBytes { get; init; }
     /// <summary>Detached local-heap ownership, including remaining allocations and locks at shutdown.</summary>

@@ -15,6 +15,70 @@ namespace AfterDarker.Tests.Conformance;
 public sealed partial class Win16ImportGatewayTests
 {
     [TestMethod]
+    public void LoadLibraryReusesOnlyStartedInstancesAndReturnsAWord()
+    {
+        using var setup = new Probe();
+        var bytes = RelocationDemo.Create();
+        var state = setup.Services.State;
+        state.RegisterLibrary(new(Data, new NeResourceCatalog(bytes, NeReader.Read(bytes))), null);
+        setup.Guest.Write(new(Data, 0x350), "Helper\0hELPer.dLl\0missing\0C:\\Helper.dll\0"u8.ToArray());
+        Assert.AreEqual((ushort)2, setup.Services.LoadLibrary(new(Data, 0x350))); // Mapped only.
+        state.PublishLibrary("HELPER", Data);
+        var code = new List<byte> { 0xBA, 0xEF, 0xBE }; // DX=BEEF survives each word return.
+        ushort[] offsets = [0x350, 0x357, 0x362, 0x36A];
+        foreach (ushort offset in offsets) setup.EmitCall(code, "LoadLibrary", Data, offset);
+        setup.Run(code);
+        CollectionAssert.AreEqual(new ushort[] { Data, Data, 2, 3 }, setup.Calls.Select(c => c.After.Ax).ToArray());
+        for (int i = 0; i < offsets.Length; i++)
+        {
+            var call = setup.Calls[i];
+            Assert.AreEqual(new NeImport("KERNEL", 95, null), call.Binding.Import);
+            CollectionAssert.AreEqual(new ushort[] { Data, offsets[i] }, call.Arguments.ToArray());
+            Assert.AreEqual((ushort)0xBEEF, call.After.Dx);
+        }
+        AssertFamilyReturns(setup);
+        state.WithdrawLibrary("HELPER");
+        Assert.AreEqual((ushort)2, setup.Services.LoadLibrary(new(Data, 0x350)));
+    }
+
+    [TestMethod]
+    public void LoadLibraryRejectsInvalidNamesBeforeReturningToGuest()
+    {
+        using var setup = new Probe();
+        Assert.Throws<InvalidDataException>(() => setup.Services.LoadLibrary(new(0, 1)));
+        setup.Guest.Write(new(Data, 0x350), Enumerable.Repeat((byte)'A', 255).ToArray());
+        var code = new List<byte>();
+        setup.EmitCall(code, "LoadLibrary", Data, 0x350);
+        var error = Assert.Throws<InvalidOperationException>(() => setup.Run(code));
+        StringAssert.Contains(error.Message, "Library name is not terminated");
+        Assert.AreEqual(0, setup.Calls.Count);
+    }
+
+    [TestMethod]
+    public void GetWinFlagsReturnsGuestCapabilitiesAsADwordWithoutArguments()
+    {
+        using var setup = new Probe();
+        var code = new List<byte>
+        {
+            0xBA, 0xEF, 0xBE, // MOV DX,BEEF. A WORD return would leave this unchanged.
+            0xBB, 0x34, 0x12, // MOV BX,1234
+            0xB9, 0x78, 0x56  // MOV CX,5678
+        };
+        setup.EmitCall(code, "GetWinFlags");
+        code.AddRange([0xA3, 0x20, 0, 0x89, 0x16, 0x22, 0]); // Store AX and DX after the return.
+        var end = setup.Run(code);
+        var call = setup.Calls.Single();
+        Assert.AreEqual(new NeImport("KERNEL", 132, null), call.Binding.Import);
+        Assert.AreEqual(0, call.Arguments.Count);
+        Assert.AreEqual(0x0413u, call.Returned);
+        Assert.AreEqual((ushort)0x0413, setup.Word(0x20));
+        Assert.AreEqual((ushort)0, setup.Word(0x22));
+        Assert.AreEqual((ushort)0x1234, end.Bx);
+        Assert.AreEqual((ushort)0x5678, end.Cx);
+        AssertFamilyReturns(setup);
+    }
+
+    [TestMethod]
     [DataRow(0x12345678u, 0x12345688u)]
     [DataRow(0xFFFFFFF8u, 8u)]
     public void CurrentTimeAndTickCountShareOneDwordClockAndPreserveTheFarReturn(uint initial, uint next)
@@ -485,7 +549,14 @@ public sealed partial class Win16ImportGatewayTests
     [DataRow("Rectangle")]
     [DataRow("CreateSolidBrush")]
     [DataRow("SetPolyFillMode")]
+    [DataRow("SetStretchBltMode")]
+    [DataRow("StretchDIBits")]
     [DataRow("TextOut")]
+    [DataRow("SetTextAlign")]
+    [DataRow("GetTextExtent")]
+    [DataRow("CreateBitmap")]
+    [DataRow("GetBitmapBits")]
+    [DataRow("SetBitmapBits")]
     public void ShapesImportsFailSymbolicallyWithoutReadingArgumentsWhenDrawingIsDisabled(string name)
     {
         using var setup = new Probe(drawing: false);
@@ -519,19 +590,24 @@ public sealed partial class Win16ImportGatewayTests
         public Probe(bool drawing = false, uint initialTick = Win16ApiState.DefaultInitialTick, Win16ModuleResources? resources = null)
         {
             var imports = new[] { new NeImport("KERNEL", 4, null), new("KERNEL", 18, null), new("KERNEL", 19, null),
-                new("KERNEL", 3, null), new("KERNEL", 15, null), new("KERNEL", 17, null),
-                new("KERNEL", 111, null), new("KERNEL", 112, null),
+                new("KERNEL", 3, null), new("KERNEL", 132, null), new("KERNEL", 15, null), new("KERNEL", 17, null),
+                new("KERNEL", 111, null), new("KERNEL", 112, null), new("KERNEL", 95, null), new("KERNEL", 21, null),
+                new("KERNEL", 49, null), new("GDI", 360, null), new("KERNEL", 23, null), new("KERNEL", 24, null),
+                new("GDI", 80, null), new("KERNEL", 128, null),
+                new("USER", 66, null), new("USER", 68, null),
+                new("USER", 282, null), new("USER", 420, null),
                 new("USER", 74, null), new("USER", 80, null), new("USER", 221, null), new("USER", 75, null), new("USER", 175, null), new("GDI", 36, null), new("GDI", 44, null),
                 new("GDI", 55, null), new("GDI", 65, null), new("GDI", 1, null), new("GDI", 2, null), new("GDI", 9, null),
                 new("KERNEL", 60, null), new("KERNEL", 61, null), new("KERNEL", 62, null), new("KERNEL", 63, null),
                 new("GDI", 40, null), new("GDI", 47, null), new("GDI", 64, null), new("GDI", 82, null),
                 new("GDI", 63, null), new("GDI", 134, null), new("GDI", 99, null), new("GDI", 101, null), new("GDI", 181, null), new("GDI", 41, null),
                 new("GDI", 37, null),
-                new("GDI", 6, null), new("GDI", 33, null), new("USER", 249, null),
+                new("GDI", 6, null), new("GDI", 7, null), new("GDI", 439, null), new("GDI", 33, null), new("GDI", 346, null), new("GDI", 91, null), new("USER", 249, null),
                 new("KERNEL", 131, null), new("USER", 13, null), new("USER", 82, null), new("USER", 72, null), new("USER", 81, null), new("GDI", 87, null),
                 new("GDI", 61, null), new("GDI", 45, null), new("GDI", 69, null), new("GDI", 20, null), new("GDI", 19, null), new("USER", 76, null),
                 new("GDI", 24, null), new("GDI", 27, null), new("GDI", 29, null), new("GDI", 66, null),
-                new("GDI", 51, null), new("GDI", 52, null), new("GDI", 68, null), new("GDI", 35, null),
+                new("GDI", 74, null), new("GDI", 106, null),
+                new("GDI", 48, null), new("GDI", 51, null), new("GDI", 52, null), new("GDI", 68, null), new("GDI", 35, null),
                 new("AD_SND", null, "ADWOPENSOUND"), new("AD_SND", null, "ADWCLOSESOUND"),
                 new("AD_SND", null, "ADWSOUNDASYNCCAP"), new("AD_SND", null, "ADWLOADSOUNDRESOURCE"),
                 new("AD_SND", null, "ADWSETSOUNDMODE"), new("AD_SND", null, "ADWPLAYSOUND"), new("AD_SND", null, "ADWFREESOUND"),

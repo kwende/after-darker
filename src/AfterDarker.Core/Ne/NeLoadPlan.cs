@@ -80,7 +80,9 @@ public sealed record NeLoadPlan(NeImage Image, IReadOnlyList<PreparedNeSegment> 
     // debugger or an interactive lesson. Failure returns no partial load plan.
     public static NeLoadPlan CreateWithImportResolver(byte[] file,
         IReadOnlyList<NeSegmentPlacement> placements, Func<NeImport, FarPointer16> resolveImport,
-        Action<NePatch>? onPatch = null, bool retainX87 = false, bool embeddedModule = false)
+        Action<NePatch>? onPatch = null, bool retainX87 = false, bool embeddedModule = false,
+        bool allowZeroSelectorAddends = false, IReadOnlySet<NeAddress>? dataIndependentExports = null,
+        bool allowExplicitData = false)
     {
         NeImage image = NeReader.Read(file);
         // An embedded dispatcher uses its own DGROUP for SS. Its caller must
@@ -88,9 +90,16 @@ public sealed record NeLoadPlan(NeImage Image, IReadOnlyList<PreparedNeSegment> 
         bool validStack = embeddedModule
             ? image.Header.StackSegment == image.Header.AutomaticDataSegment && image.Header.StackBytes > 0
             : image.Header.StackSegment == 0 && image.Header.StackBytes == 0;
-        if (image.Header.IsLibrary == embeddedModule || !validStack ||
-            (image.Header.Flags & NeFormat.HeaderFlags.DataModeMask) != NeFormat.HeaderFlags.SingleData ||
-            (image.Header.Flags & UnsupportedHeaderFlags) != 0 || image.Header.AutomaticDataSegment == 0)
+        // A DLL with no automatic data can still address a data segment via
+        // selector relocations. Only opt in for a verified dependency that
+        // manages DS itself and needs neither a local heap nor prologue fixes.
+        int mode = image.Header.Flags & NeFormat.HeaderFlags.DataModeMask;
+        bool automatic = mode == NeFormat.HeaderFlags.SingleData && image.Header.AutomaticDataSegment != 0;
+        bool explicitData = allowExplicitData && !embeddedModule && mode == 0 &&
+            image.Header.AutomaticDataSegment == 0 && image.Header.HeapBytes == 0 &&
+            image.Segments.Count(s => s.IsData) == 1 && !image.Entries.Any(e => e.Exported && e.SharedData);
+        if (image.Header.IsLibrary == embeddedModule || !validStack || !(automatic || explicitData) ||
+            (image.Header.Flags & UnsupportedHeaderFlags) != 0)
             throw new NotSupportedException(embeddedModule ? "Expected a single-data embedded module with stack in DGROUP." : "Loader requires a single-data Win16 DLL without a private stack, self-loader, Win32, or link-error flags.");
         if (placements.Count != image.Segments.Count || placements.Count > MaximumPreparedSegments ||
             placements.Select(p => p.Number).Distinct().Count() != placements.Count ||
@@ -133,6 +142,23 @@ public sealed record NeLoadPlan(NeImage Image, IReadOnlyList<PreparedNeSegment> 
         // copied code/data; we do not update the original file's tables.
         foreach (NeRelocation relocation in image.Relocations)
         {
+            // An additive relocation names ONE site. Even a zero addend is not a
+            // link to offset zero. Only accept the observed internal selector form.
+            if (allowZeroSelectorAddends && relocation.Flags == NeFormat.RelocationFlags.Additive &&
+                relocation.AddressType == NeFormat.AddressTypes.Selector16)
+            {
+                var source = byNumber[relocation.SegmentNumber];
+                int at = relocation.SourceOffset;
+                if (at + WordBytes > source.Source.FileBytes)
+                    throw new InvalidDataException("Selector addend outside stored segment bytes.");
+                if (BinaryPrimitives.ReadUInt16LittleEndian(source.Bytes.AsSpan(at)) != 0)
+                    throw new NotSupportedException($"S{relocation.SegmentNumber}:{at:X4}: nonzero selector addend.");
+                var (destination, description) = ResolveTarget(relocation);
+                byte[] selector = new byte[WordBytes];
+                BinaryPrimitives.WriteUInt16LittleEndian(selector, destination.Selector);
+                Patch(source, relocation.SourceOffset, selector, description + " (zero addend)", relocation, destination);
+                continue;
+            }
             if (retainX87 && relocation.Kind == NeFormat.RelocationFlags.OsFixup)
             {
                 // Keep the hardware instruction and claim its bytes in the same
@@ -206,6 +232,7 @@ public sealed record NeLoadPlan(NeImage Image, IReadOnlyList<PreparedNeSegment> 
         // Separate from relocation records: these recognized Win16 export
         // prologues need the DLL's data selector so they can establish DS even
         // when called from another module whose DS points somewhere else.
+        if (explicitData) return new(image, segments.AsReadOnly(), patches.AsReadOnly());
         ushort dataSelector = segments.Single(s => s.Source.Number == image.Header.AutomaticDataSegment).Placement.Selector;
         foreach (NeEntry entry in image.Entries.Where(e => !embeddedModule && e.Exported && e.SharedData && e.Address is not null))
         {
@@ -214,6 +241,13 @@ public sealed record NeLoadPlan(NeImage Image, IReadOnlyList<PreparedNeSegment> 
             if (segment.Source.IsData || address.Offset > segment.Source.FileBytes - ExportPrologueBytes)
                 throw new NotSupportedException("Shared-data export is not a supported code prologue.");
             ReadOnlySpan<byte> prefix = segment.Bytes.AsSpan(address.Offset, ExportPrologueBytes);
+            // Some compilers emit MOV AX,DGROUP with a genuine selector fixup.
+            // A coincidental immediate equal to the selector is insufficient.
+            if (prefix[0] == MovAxImmediateOpcode && BinaryPrimitives.ReadUInt16LittleEndian(prefix[1..]) == dataSelector &&
+                patches.Any(p => p.Source.SegmentNumber == address.SegmentNumber && p.Source.Offset == address.Offset + 1 &&
+                    p.Relocation is { Kind: NeFormat.RelocationFlags.Internal, AddressType: NeFormat.AddressTypes.Selector16 }))
+                continue;
+            if (dataIndependentExports?.Contains(address) == true) continue;
             if (!prefix.SequenceEqual(PushDsPopAxNop) && !prefix.SequenceEqual(MovAxDsNop))
                 throw new NotSupportedException($"Export #{entry.Ordinal} has an unrecognized Win16 prologue.");
             // PUSH DS; POP AX; NOP (or MOV AX,DS; NOP) becomes MOV AX,dllSelector.

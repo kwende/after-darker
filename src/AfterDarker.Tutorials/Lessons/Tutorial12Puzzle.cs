@@ -56,7 +56,8 @@ public sealed class Tutorial12Puzzle(string? inputPath = null, string? outputDir
         if (changed == 0 || !playback.ImportCalls.TryGetValue("USER!ScrollDC (#221)", out long scrolls) || scrolls == 0)
             throw new InvalidOperationException("Puzzle did not demonstrate scrolling and changed frames.");
         if (playback.LivePens + playback.LiveBrushes + playback.LiveBitmaps + playback.LiveMemoryDcs + playback.LiveRegions +
-            playback.OutstandingLocks + playback.BitmapBytes != 0 || playback.LocalHeap?.Allocations.Count != 0)
+            playback.LiveScreenDcs + playback.LivePalettes + playback.OutstandingLocks + playback.BitmapBytes != 0 ||
+            playback.LocalHeap?.Allocations.Count != 0)
             throw new InvalidOperationException("Puzzle retained guest resources after shutdown.");
         session.Dispose();
         return new(1800, changed, playback);

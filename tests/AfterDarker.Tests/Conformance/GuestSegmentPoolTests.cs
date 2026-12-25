@@ -1,5 +1,6 @@
 using AfterDarker.Core.Win16;
 using AfterDarker.Runtime;
+using UnicornEngine.Const;
 
 namespace AfterDarker.Tests.Conformance;
 
@@ -45,6 +46,71 @@ public sealed class GuestSegmentPoolTests
         Assert.AreEqual(selector, pool.Acquire(4097));
         Assert.AreEqual((byte)0, first.Read(new(selector, 4096), 1)[0]);
         pool.Release(selector);
+    }
+
+    [TestMethod]
+    public void FragmentedPoolNeedsConsecutiveSlotsAndReusesHolesAfterRelease()
+    {
+        using var guest = new SegmentedGuest();
+        guest.Install(8);
+        IGuestSegmentPool pool = guest;
+        var slots = Enumerable.Range(0, SegmentedGuest.DataSlotCount).Select(_ => pool.Acquire(1)).ToArray();
+        for (int i = 0; i < slots.Length; i += 2) pool.Release(slots[i]);
+
+        // More than a thousand free slots, but none adjacent.
+        guest.Write(new(slots[3], 0), [0xA5]);
+        Assert.AreEqual((ushort)0, pool.Acquire(65537));
+        Assert.AreEqual((ushort)0, pool.FirstSelectorFor(slots[0]));
+        pool.Release(slots[1]);
+        ushort first = pool.Acquire(3 * 65536);
+        Assert.AreEqual(slots[0], first);
+        Assert.AreEqual(first, pool.FirstSelectorFor(slots[2]));
+        Assert.Throws<InvalidOperationException>(() => pool.Release(slots[1]));
+        guest.Write(new(slots[2], 65535), [0x42]);
+        pool.Release(first);
+        Assert.AreEqual((byte)0xA5, guest.Read(new(slots[3], 0), 1)[0]);
+        for (int i = 3; i < slots.Length; i += 2) pool.Release(slots[i]);
+    }
+
+    [TestMethod]
+    public void LargeRequestsChargeRoundedPagesOnceAndReturnTheWholeBudget()
+    {
+        using var guest = new SegmentedGuest();
+        guest.Install(8);
+        IGuestSegmentPool pool = guest;
+        ushort first = pool.Acquire(1);
+        int remaining = SegmentedGuest.DataByteBudget - SegmentedGuest.PageBytes;
+        Assert.AreEqual((ushort)0, pool.Acquire(remaining + 1));
+        Assert.AreEqual((ushort)0, pool.Acquire(int.MaxValue));
+        ushort rest = pool.Acquire(remaining);
+        Assert.AreEqual(first + 8, (int)rest);
+        Assert.AreEqual((ushort)0, pool.Acquire(1));
+        pool.Release(first);
+        pool.Release(rest);
+
+        Assert.AreEqual(first, pool.Acquire(SegmentedGuest.DataByteBudget));
+        ushort last = (ushort)(first + (SegmentedGuest.DataByteBudget / 65536 - 1) * 8);
+        guest.Write(new(last, 65535), [0x42]);
+        pool.Release(first);
+        Assert.Throws<InvalidOperationException>(() => guest.Read(new(last, 65535), 1));
+    }
+
+    [TestMethod]
+    public void ReleaseChecksTheWholeRunForTheActiveStackBeforeUnmapping()
+    {
+        using var guest = new SegmentedGuest();
+        guest.Map(8, 0x10000, new byte[4096], false);
+        guest.Install(16);
+        IGuestSegmentPool pool = guest;
+        ushort first = pool.Acquire(2 * 65536);
+        ushort second = (ushort)(first + 8);
+        guest.Set(X86.UC_X86_REG_SS, second);
+        Assert.Throws<InvalidOperationException>(() => pool.Release(first));
+        guest.Write(new(first, 0), [1]);
+        guest.Write(new(second, 0), [2]);
+        guest.Set(X86.UC_X86_REG_SS, 8);
+        pool.Release(first);
+        Assert.AreEqual((ushort)0, pool.FirstSelectorFor(second));
     }
 
     [TestMethod]

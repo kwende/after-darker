@@ -111,6 +111,71 @@ public sealed partial class Win16ImportGatewayTests
         Assert.AreEqual((ushort)1, setup.Services.SetBkMode(0x103, 2)); AssertFamilyReturns(setup);
     }
 
+    [TestMethod]
+    public void StretchModeExchangesOneWordAndRejectsBadInputsWithoutDrawing()
+    {
+        using var setup = new Probe(drawing: true);
+        var code = new List<byte> { 0xBA, 0xEF, 0xBE }; // MOV DX,BEEF
+        (ushort Hdc, ushort Mode, ushort Previous)[] requests =
+        [
+            (0x103, 3, 1), (0x103, 3, 3), (0x103, 2, 3),
+            (0x103, 0, 0), (0x103, 4, 0), (0x103, 0xFFFF, 0),
+            (0, 1, 0), (0xFFFF, 3, 0), (0x103, 1, 2)
+        ];
+        foreach (var request in requests)
+            setup.EmitCall(code, "SetStretchBltMode", request.Hdc, request.Mode);
+        var before = setup.Surface.CopyRgb();
+        setup.Run(code);
+        Assert.AreEqual(requests.Length, setup.Calls.Count);
+        for (int i = 0; i < requests.Length; i++)
+        {
+            var call = setup.Calls[i];
+            Assert.AreEqual(new NeImport("GDI", 7, null), call.Binding.Import);
+            Assert.AreEqual(Win16CallingConvention.Pascal, call.Binding.CallingConvention);
+            Assert.AreEqual(4, call.Binding.ArgumentBytes);
+            CollectionAssert.AreEqual(new[] { requests[i].Hdc, requests[i].Mode }, call.Arguments.ToArray());
+            Assert.AreEqual(requests[i].Previous, call.After.Ax);
+            Assert.AreEqual((ushort)0xBEEF, call.After.Dx);
+        }
+        AssertFamilyReturns(setup);
+        CollectionAssert.AreEqual(before, setup.Surface.CopyRgb());
+        Assert.AreEqual(0L, setup.Services.State.Drawing!.OperationCount);
+    }
+
+    [TestMethod]
+    public void StretchModeStaysWithItsDcAcrossBitmapSelectionAndResetsOnReuse()
+    {
+        using var setup = new Probe(drawing: true);
+        var drawing = setup.Services.State.Drawing!;
+        Assert.AreEqual((ushort)1, drawing.SetStretchBltMode(0x103, 2));
+        ushort memory = drawing.CreateCompatibleDC(0x103);
+        ushort other = drawing.CreateCompatibleDC(memory);
+        ushort screen = drawing.GetDC(0);
+        Assert.AreEqual((ushort)1, drawing.SetStretchBltMode(memory, 3));
+        Assert.AreEqual((ushort)1, drawing.SetStretchBltMode(screen, 3));
+        ushort bitmap = drawing.CreateCompatibleBitmap(0x103, 3, 2);
+        Assert.AreEqual(Win16Drawing.DefaultBitmapHandle, drawing.SelectObject(memory, bitmap));
+        Assert.AreEqual((ushort)3, drawing.SetStretchBltMode(memory, 2));
+        Assert.AreEqual(bitmap, drawing.SelectObject(memory, Win16Drawing.DefaultBitmapHandle));
+        Assert.AreEqual(Win16Drawing.DefaultBitmapHandle, drawing.SelectObject(other, bitmap));
+        Assert.AreEqual((ushort)1, drawing.SetStretchBltMode(other, 3));
+        Assert.AreEqual((ushort)2, drawing.SetStretchBltMode(memory, 3));
+        Assert.AreEqual((ushort)2, drawing.SetStretchBltMode(0x103, 1));
+
+        Assert.IsTrue(drawing.DeleteDC(other));
+        Assert.IsTrue(drawing.DeleteObject(bitmap));
+        Assert.IsTrue(drawing.DeleteDC(memory));
+        Assert.IsTrue(drawing.ReleaseDC(0, screen));
+        Assert.AreEqual((ushort)0, drawing.SetStretchBltMode(memory, 1));
+        Assert.AreEqual((ushort)0, drawing.SetStretchBltMode(screen, 1));
+        Assert.AreEqual(memory, drawing.CreateCompatibleDC(0x103));
+        Assert.AreEqual(screen, drawing.GetDC(0));
+        Assert.AreEqual((ushort)1, drawing.SetStretchBltMode(memory, 2));
+        Assert.AreEqual((ushort)1, drawing.SetStretchBltMode(screen, 2));
+        Assert.IsTrue(drawing.DeleteDC(memory));
+        Assert.IsTrue(drawing.ReleaseDC(0, screen));
+    }
+
     private static void AssertFamilyReturns(Probe setup)
     {
         foreach (var call in setup.Calls)

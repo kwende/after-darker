@@ -11,7 +11,7 @@ public abstract class ModuleProfile<TState>
     /// <summary>Preserve validated x87 fixups for this exact artifact.</summary>
     internal virtual bool RetainX87 => Sha256 is SupportedModules.WrapAroundSha256 or
         SupportedModules.RoseSha256 or SupportedModules.DownTheDrainSha256;
-    /// <summary>Permit diagnostic profiles to stop at the first unknown import actually reached.</summary>
+    /// <summary>Allow unused library imports to bind to a symbolic failure if reached.</summary>
     internal virtual bool TrapUnknownImports => false;
     /// <summary>Request the host's full-surface drawing area in AD_MODULE.hDrawRgn.</summary>
     internal virtual bool SupplyDrawRegion => false;
@@ -19,13 +19,18 @@ public abstract class ModuleProfile<TState>
     internal virtual bool SendModuleSelected => false;
     /// <summary>Guest instruction visits per invocation, including all resumes from Windows services.</summary>
     public virtual int InstructionLimit => 50_000;
+    /// <summary>Expected root startup/initialization interrupt count, excluding earlier dependency startup.</summary>
+    public virtual int ExpectedInitializationInterrupts => 3;
     /// <summary>Maximum managed service exits allowed in one ordinary lifecycle call.</summary>
     public virtual int ServiceExitLimit => SegmentedGuest.DefaultServiceExitLimit;
+    /// <summary>Bulk resource loading can require more exits and native time during INITIALIZE alone.</summary>
+    internal virtual int InitializeServiceExitLimit => ServiceExitLimit;
+    internal virtual TimeSpan InitializeTimeLimit => SegmentedGuest.DefaultExecutionTimeLimit;
     /// <summary>CLOSE may need extra calls to undo all outstanding drawing operations.</summary>
     public virtual int CloseServiceExitLimit => ServiceExitLimit;
-    /// <summary>Maximum time for one uninterrupted native slice; the invocation also retains its five-second total budget.</summary>
+    /// <summary>Maximum time for one uninterrupted native slice; the accumulated invocation limit is independent.</summary>
     public virtual TimeSpan NativeSliceTimeout => TimeSpan.FromSeconds(1);
-    /// <summary>Opt-in image boundaries inside DRAWFRAME; ordinary profiles present only completed calls.</summary>
+    /// <summary>Opt-in image boundaries during INITIALIZE or DRAWFRAME; ordinary profiles present only completed calls.</summary>
     public virtual IReadOnlyList<ImportFrameCheckpoint> FrameCheckpoints => [];
     /// <summary>Reserve the remaining 64-KiB data-segment tail for bounded local-heap growth before execution.</summary>
     /// <remarks>False retains the NE's initial reservation only. This changes backing capacity, not the startup CX input.</remarks>

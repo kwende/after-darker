@@ -20,13 +20,13 @@ public sealed class Win16ImportGateway(SegmentedGuest guest,
     {
         SegmentedGuest.CpuState before = guest.Snapshot();
         Win16Imports.ImportEntry binding = ResolveBinding(before);
-        Win16CallFrame frame = stack.ReadCallFrame(binding.ArgumentBytes!.Value, binding.Name);
-        Win16Imports.Reply reply = InvokeService(binding, frame, before);
+        Win16CallFrame frame = stack.ReadCallFrame(binding.ArgumentBytes!.Value, binding.Name, binding.CallingConvention);
+        var (reply, arguments) = InvokeService(binding, frame, before);
 
         Win16RegisterConvention.WriteReturnRegisters(guest, binding.ReturnLayout!.Value, reply);
         stack.ReturnToCaller(frame);
 
-        return new Win16CallTrace(guest.Phase, binding, frame.Arguments, reply.Value, before, guest.Snapshot());
+        return new Win16CallTrace(guest.Phase, binding, arguments, reply.Value, before, guest.Snapshot());
     }
 
     /// <summary>Fail symbolically before interpreting an unknown or unsupported API's stack.</summary>
@@ -39,7 +39,8 @@ public sealed class Win16ImportGateway(SegmentedGuest guest,
         {
             throw new NotSupportedException($"{guest.Phase}: {binding.Name} reached at {registers.Pc}; service is not enabled.");
         }
-        if (binding.ArgumentBytes is null || binding.ReturnLayout is null)
+        if (binding.ArgumentBytes is null || binding.ReturnLayout is null ||
+            (binding.IsVariadic && binding.CallingConvention != Win16CallingConvention.Cdecl))
         {
             throw new InvalidOperationException($"{binding.Name} has no complete calling convention.");
         }
@@ -47,19 +48,41 @@ public sealed class Win16ImportGateway(SegmentedGuest guest,
     }
 
     /// <summary>Add import identity and guest location to service failures without attempting a return.</summary>
-    private Win16Imports.Reply InvokeService(Win16Imports.ImportEntry binding,
+    private (Win16Imports.Reply Reply, IReadOnlyList<ushort> Arguments) InvokeService(Win16Imports.ImportEntry binding,
         Win16CallFrame frame, SegmentedGuest.CpuState before)
     {
         try
         {
             // Local* APIs select their heap implicitly through the caller's DS.
             // Do not substitute the DLL selector: wrong-DS calls must fail visibly.
-            return Win16ApiDispatcher.Invoke(services, binding, frame.Arguments, new(before.Ds));
+            var context = new Win16CallContext(before.Ds) { CallerCodeSelector = frame.ReturnAddress.Selector };
+            if (!binding.IsVariadic)
+                return (Win16ApiDispatcher.Invoke(services, binding, frame.Arguments, context), frame.Arguments);
+
+            return InvokeVariadicService(binding, frame, context);
         }
         catch (Exception error)
         {
             throw new InvalidOperationException(
                 $"{guest.Phase}: {binding.Name} at {before.Pc}: {error.Message}", error);
         }
+    }
+
+    // RETF leaves SP pointing at the first C argument. Read only the extra words the service
+    // requests, keeping the fixed signature separate and the completed trace self-contained.
+    private (Win16Imports.Reply, IReadOnlyList<ushort>) InvokeVariadicService(
+        Win16Imports.ImportEntry binding, Win16CallFrame frame, Win16CallContext context)
+    {
+        var words = new List<ushort>(frame.Arguments);
+        ushort NextWord()
+        {
+            ushort value = stack.ReadVariableWord(frame.StackPointerAfterReturn + words.Count * sizeof(ushort));
+            words.Add(value);
+            return value;
+        }
+
+        var reply = Win16ApiDispatcher.Invoke(services, binding, frame.Arguments,
+            context with { ReadVariableWord = NextWord });
+        return (reply, words.AsReadOnly());
     }
 }

@@ -11,75 +11,119 @@ public sealed partial class SegmentedGuest
 {
     internal const int DataSlotCount = 2048;
     internal const int DataByteBudget = 16 * 1024 * 1024;
-    private const int SegmentBytes = 1 << 16;
+    private const int SegmentBytes = IGuestSegmentPool.SegmentBytes;
     private const uint DataArenaBase = 0x01000000;
     private const uint DataArenaEnd = DataArenaBase + DataSlotCount * SegmentBytes;
     private const int FirstDataSelector = (MaximumSegments + 1) * DescriptorBytes;
-    private readonly Stack<ushort> recycled = new(DataSlotCount);
-    private int nextSlot, mappedDataBytes;
+    private static readonly byte[] ZeroSegment = new byte[SegmentBytes];
+    private readonly DataBlock?[] slotOwners = new DataBlock?[DataSlotCount];
+    private int mappedDataBytes;
 
+    // One native mapping, one owner, and one exact 16-bit descriptor per slice.
+    // All member slots point to the same owner, including the partial final slot.
+    private sealed record DataBlock(int FirstSlot, int Bytes)
+    {
+        public int SlotCount => SlotsFor(Bytes);
+        public uint Base => DataArenaBase + (uint)(FirstSlot * SegmentBytes);
+        public ushort Selector(int index) => checked((ushort)(FirstDataSelector + (FirstSlot + index) * DescriptorBytes));
+    }
+
+    private static int SlotsFor(int bytes) => (bytes + SegmentBytes - 1) / SegmentBytes;
     private static int PageSpan(int length) => (length + PageBytes - 1) & ~(PageBytes - 1);
+
+    int IGuestSegmentPool.MaximumBlockBytes => DataByteBudget;
+
+    // First fit over the bounded GDT. Unrelated holes cannot be joined because
+    // compiled Win16 huge-pointer arithmetic advances the selector by eight.
+    private int FindFreeRun(int count)
+    {
+        int available = 0;
+        for (int slot = 0; slot < slotOwners.Length; slot++)
+        {
+            available = slotOwners[slot] is null ? available + 1 : 0;
+            if (available == count) return slot + 1 - count;
+        }
+        return -1;
+    }
+
+    private DataBlock? OwnerOf(ushort selector)
+    {
+        if (selector < FirstDataSelector || selector % DescriptorBytes != 0) return null;
+        int slot = (selector - FirstDataSelector) / DescriptorBytes;
+        return slot < slotOwners.Length ? slotOwners[slot] : null;
+    }
+
+    ushort IGuestSegmentPool.FirstSelectorFor(ushort selector) => OwnerOf(selector)?.Selector(0) ?? 0;
 
     ushort IGuestSegmentPool.Acquire(int bytes)
     {
         if (!installed) throw new InvalidOperationException("Install the GDT before acquiring data segments.");
-        if (bytes is < 1 or > SegmentBytes) throw new ArgumentOutOfRangeException(nameof(bytes));
+        if (bytes <= 0) throw new ArgumentOutOfRangeException(nameof(bytes));
+        if (bytes > DataByteBudget) return 0;
         int mappedBytes = PageSpan(bytes);
         if (mappedBytes > DataByteBudget - mappedDataBytes) return 0;
 
-        bool reuse = recycled.TryPeek(out ushort selector);
-        if (!reuse)
-        {
-            if (nextSlot == DataSlotCount) return 0;
-            selector = checked((ushort)(FirstDataSelector + nextSlot * DescriptorBytes));
-        }
+        int first = FindFreeRun(SlotsFor(bytes));
+        if (first < 0) return 0;
+        var block = new DataBlock(first, bytes);
 
-        int slot = (selector - FirstDataSelector) / DescriptorBytes;
-        uint start = DataArenaBase + (uint)(slot * SegmentBytes);
-        byte[] descriptor = SegmentDescriptor16.Encode(start, (ushort)(bytes - 1), executable: false);
-        engine.MemMap(start, mappedBytes, Common.UC_PROT_READ | Common.UC_PROT_WRITE);
+        // Reserve all pages in one operation. The CPU stays stopped until the
+        // descriptors, host bounds and cached data registers all agree.
+        engine.MemMap(block.Base, mappedBytes, Common.UC_PROT_READ | Common.UC_PROT_WRITE);
         try
         {
-            // Always clear new storage. The prior owner may have been a different-sized block.
-            engine.MemWrite(start, new byte[bytes]);
-            engine.MemWrite(GdtBase + selector, descriptor);
-            if (reuse) RefreshDataRegisters(selector);
-            regions.Add(selector, new(start, bytes, false));
+            for (int i = 0; i < block.SlotCount; i++)
+            {
+                uint start = block.Base + (uint)(i * SegmentBytes);
+                int length = Math.Min(SegmentBytes, bytes - i * SegmentBytes);
+                ushort selector = block.Selector(i);
+                engine.MemWrite(start, length == SegmentBytes ? ZeroSegment : new byte[length]);
+                engine.MemWrite(GdtBase + selector, SegmentDescriptor16.Encode(start, (ushort)(length - 1), executable: false));
+                regions.Add(selector, new(start, length, false));
+            }
+            RefreshDataRegisters(block);
         }
         catch
         {
-            engine.MemWrite(GdtBase + selector, new byte[DescriptorBytes]);
-            engine.MemUnmap(start, mappedBytes);
+            UnmapBlock(block);
             throw;
         }
-        if (reuse) recycled.Pop();
-        else nextSlot++;
+        Array.Fill(slotOwners, block, first, block.SlotCount);
         mappedDataBytes += mappedBytes;
-        return selector;
+        return block.Selector(0);
     }
 
     void IGuestSegmentPool.Release(ushort selector)
     {
-        if (selector < FirstDataSelector || !regions.TryGetValue(selector, out Region? region))
-            throw new InvalidOperationException($"No live data segment at {selector:X4}.");
-        if (Get(X86.UC_X86_REG_SS) == selector)
+        var block = OwnerOf(selector);
+        if (block is null || block.Selector(0) != selector)
+            throw new InvalidOperationException($"No live data block starts at {selector:X4}.");
+        if (OwnerOf((ushort)Get(X86.UC_X86_REG_SS)) == block)
             throw new InvalidOperationException("Cannot release the active guest stack.");
 
-        int mappedBytes = PageSpan(region.Size);
-        engine.MemWrite(GdtBase + selector, new byte[DescriptorBytes]);
-        engine.MemUnmap(region.Base, mappedBytes);
-        regions.Remove(selector);
-        mappedDataBytes -= mappedBytes;
-        recycled.Push(selector);
+        UnmapBlock(block);
+        Array.Clear(slotOwners, block.FirstSlot, block.SlotCount);
+        mappedDataBytes -= PageSpan(block.Bytes);
+    }
+
+    private void UnmapBlock(DataBlock block)
+    {
+        engine.MemWrite(GdtBase + block.Selector(0), new byte[block.SlotCount * DescriptorBytes]);
+        engine.MemUnmap(block.Base, PageSpan(block.Bytes));
+        for (int i = 0; i < block.SlotCount; i++) regions.Remove(block.Selector(i));
     }
 
     // Changing a GDT entry leaves cached descriptors intact. Reload aliases
     // still held by the guest before resuming with a possibly different limit.
-    private void RefreshDataRegisters(ushort selector)
+    private void RefreshDataRegisters(DataBlock block)
     {
         ReadOnlySpan<int> registers = [X86.UC_X86_REG_DS, X86.UC_X86_REG_ES, X86.UC_X86_REG_FS, X86.UC_X86_REG_GS];
         foreach (int register in registers)
-            if (Get(register) == selector) Set(register, selector);
+        {
+            long selector = Get(register);
+            if (selector >= block.Selector(0) && selector <= block.Selector(block.SlotCount - 1))
+                Set(register, selector);
+        }
     }
 
     // Unicorn 2.1.3 can read beyond a data descriptor's inclusive limit in a

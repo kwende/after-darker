@@ -4,17 +4,41 @@ namespace AfterDarker.Core.Win16;
 
 public sealed partial class Win16Drawing
 {
-    /// <summary>Default left/top alignment without updating the current position.</summary>
+    /// <summary>Return the previous flags, or the Win16 error word without mutating the DC.</summary>
+    public ushort SetTextAlign(ushort hdc, ushort flags)
+    {
+        var alignment = new TextAlignment16(flags);
+        if (!alignment.IsValid || !contexts.TryGetValue(hdc, out var context)) return ushort.MaxValue;
+        ushort previous = context.TextAlignment.Flags;
+        context.TextAlignment = alignment;
+        return previous;
+    }
+
+    /// <summary>Measure fixed cells in logical units, independent of origin, alignment and clip.</summary>
+    internal uint GetTextExtent(ushort hdc, ReadOnlySpan<byte> text)
+    {
+        _ = RequireDeviceContext(hdc);
+        return ((uint)StatusFont.Height << 16) | (uint)StatusFont.Width(text.Length);
+    }
+
+    /// <summary>Align the complete run first. Commit any current-position change only after successful output.</summary>
     internal bool TextOut(ushort hdc, short x, short y, byte[] text)
     {
         var context = RequireDeviceContext(hdc);
         if (text.Length == 0) return true;
-        int changed = context.Draw(surface => surface.TextOut(x, y, text, context.TextColor,
+        var alignment = context.TextAlignment;
+        if (alignment.UseCurrentPosition) (x, y) = (context.CurrentX, context.CurrentY);
+        int width = StatusFont.Width(text.Length);
+        var (left, top) = alignment.TopLeft(x, y, width);
+        int changed = context.Draw(surface => surface.TextOut(left, top, text, context.TextColor,
             context.BackgroundColor, context.BackgroundMode == 2, context.WindowOrigin));
+        if (alignment.UseCurrentPosition)
+            context.CurrentX = unchecked((short)(x + alignment.Advance(width)));
+
         // Only the diagnostic RECT16 needs saturation. Raster arithmetic uses full integers.
-        short right = (short)Math.Min(short.MaxValue, x + StatusFont.Advance * text.Length);
-        short bottom = (short)Math.Min(short.MaxValue, y + StatusFont.Height);
-        RecordOperation("TextOut", hdc, new(x, y, right, bottom), changed);
+        static short Bound(int value) => (short)Math.Clamp(value, short.MinValue, short.MaxValue);
+        RecordOperation("TextOut", hdc, new(Bound(left), Bound(top), Bound(left + width),
+            Bound(top + StatusFont.Height)), changed);
         return true;
     }
 

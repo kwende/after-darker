@@ -37,6 +37,7 @@ public sealed partial class Win16Drawing
     private const ushort FirstPen = 0x300, PenCapacity = 256;
     private const ushort FirstBrush = 0x400, BrushCapacity = 256;
     private readonly Dictionary<ushort, Win16DeviceContext> contexts = [];
+    private PixelSurface? primaryDisplay;
     private readonly Dictionary<ushort, Win16Pen> pens = [];
     private readonly Dictionary<ushort, uint> brushColors = [];
     /// <summary>Owned solid brushes, excluding stock objects.</summary>
@@ -61,11 +62,29 @@ public sealed partial class Win16Drawing
     public void Register(ushort hdc, PixelSurface surface)
     {
         if (hdc == 0) throw new ArgumentException("A null HDC is not a surface.");
-        if (hdc >= FirstPen && hdc <= HostRegion)
+        if (hdc is >= BlackBrushHandle and <= DefaultPaletteHandle or >= FirstPen and <= HostRegion)
             throw new ArgumentException("Host HDC identity overlaps the reserved guest GDI object ranges.");
         contexts.Add(hdc, new(surface));
+        primaryDisplay ??= surface; // GetDC(0) and CreateCompatibleDC(0) use the first registered guest display.
     }
     internal Point16 WindowOrigin(ushort hdc) => RequireDeviceContext(hdc).WindowOrigin;
+
+    /// <summary>Report the guest raster display described by the After Dark host records.</summary>
+    /// <remarks>Resolution is independent of the DC's origin, clip and selected bitmap.</remarks>
+    public short GetDeviceCaps(ushort hdc, short index)
+    {
+        var display = RequireDeviceContext(hdc).Display
+            ?? throw new NotSupportedException($"GetDeviceCaps requires a guest display for HDC {hdc:X4}.");
+        return index switch
+        {
+            2 => 1, // TECHNOLOGY = DT_RASDISPLAY
+            8 => checked((short)display.Width), // HORZRES
+            10 => checked((short)display.Height), // VERTRES
+            12 => 24, // BITSPIXEL
+            14 => 1, // PLANES
+            _ => throw new NotSupportedException($"Unsupported GetDeviceCaps index {index} for HDC {hdc:X4}.")
+        };
+    }
 
     /// <summary>Return the signed logical origin packed as Y:X, as required by Win16 GetWindowOrg.</summary>
     public uint GetWindowOrg(ushort hdc)
@@ -140,15 +159,17 @@ public sealed partial class Win16Drawing
         deviceContext.SelectedPen = handle;
         return previouslySelectedPen;
     }
-    /// <summary>Release an unselected pen, brush or bitmap, or delete a memory DC; stock lifetimes remain host-owned.</summary>
+    /// <summary>Release an owned GDI object or memory DC. Stock lifetimes remain host-owned.</summary>
     public bool DeleteObject(ushort handle)
     {
         // Gravity deletes its per-frame memory DC with DeleteObject. GDI permits
         // this alias of DeleteDC; removing the DC releases its bitmap selection.
         if (contexts.ContainsKey(handle)) return DeleteDC(handle);
-        if (handle == DefaultBitmapHandle) return true;
+        if (handle is DefaultBitmapHandle or DefaultPaletteHandle) return true;
         if (bitmaps.ContainsKey(handle)) return DeleteBitmap(handle);
         if (regions.Remove(handle)) return true;
+        if (palettes.ContainsKey(handle))
+            return !contexts.Values.Any(dc => dc.Palette.Handle == handle) && palettes.Remove(handle);
         if (handle is BlackPenHandle or WhitePenHandle or NullPenHandle or BlackBrushHandle or WhiteBrushHandle or NullBrushHandle) return true;
         if (contexts.Values.Any(context => context.SelectedPen == handle || context.SelectedBrush == handle)) return false;
         return pens.Remove(handle) || brushColors.Remove(handle);

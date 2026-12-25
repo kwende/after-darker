@@ -95,5 +95,8 @@ internal sealed class WindowsDrawingOracle : IDisposable
     [DllImport("user32.dll")] internal static extern bool ScrollDC(nint context, int horizontal, int vertical,
         [In] NativeRect[]? scroll, [In] NativeRect[]? clip, nint updateRegion, [Out] NativeRect[] update);
     [DllImport("user32.dll")] internal static extern int FrameRect(nint context, ref NativeRect rectangle, nint brush);
+    [DllImport("gdi32.dll")]
+    internal static extern int StretchDIBits(nint destination, int x, int y, int width, int height,
+        int sourceX, int sourceY, int sourceWidth, int sourceHeight, [In] byte[] bits, [In] byte[] info, uint usage, uint operation);
     [DllImport("gdi32.dll")] internal static extern bool BitBlt(nint destination, int x, int y, int width, int height, nint source, int sourceX, int sourceY, uint operation);
 }

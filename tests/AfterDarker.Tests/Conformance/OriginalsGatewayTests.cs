@@ -8,6 +8,42 @@ namespace AfterDarker.Tests.Conformance;
 public sealed partial class Win16ImportGatewayTests
 {
     [TestMethod]
+    public void ResourceHandlesRespectTheInstanceTypeAndNameAcrossImages()
+    {
+        var file = NeFixture.Create();
+        // Two types share numeric ID 7 and both images have exactly the same directory.
+        NeFixture.Word(file, 0xF4, 0x8007);
+        file[0x500] = 0x10;
+        file[0x520] = 0x20;
+        var image = NeReader.Read(file);
+        using var probe = new Probe(resources: new(DllData, new(file, image)));
+        file[0x520] = 0x30;
+        var api = probe.Services;
+        api.State.RegisterLibrary(new(Data, new(file, image)), null);
+        probe.Guest.Write(new(Data, 0x340), "CUSTOM\0"u8.ToArray());
+        probe.Guest.Install(Gateway);
+        FarPointer16 type = new(Data, 0x340), id = new(0, 7);
+        ushort bitmap = api.FindResource(DllData, id, new(0, 2));
+        ushort root = api.FindResource(DllData, id, type);
+        ushort helper = api.FindResource(Data, id, type);
+        Assert.AreEqual(3, new[] { bitmap, root, helper }.Where(h => h != 0).Distinct().Count());
+        Assert.AreEqual(root, api.FindResource(DllData, id, type));
+        Assert.AreEqual((ushort)0, api.FindResource(999, id, type));
+        Assert.AreEqual((ushort)0, api.FindResource(Data, new(0, 8), type));
+        Assert.AreEqual((ushort)0, api.LoadResource(Data, root));
+        foreach (var (instance, handle, marker) in new[] { (DllData, bitmap, 0x10), (DllData, root, 0x20), (Data, helper, 0x30) })
+        {
+            Assert.AreEqual(handle, api.LoadResource(instance, handle));
+            var pointer = api.LockResource(handle);
+            Assert.AreEqual((byte)marker, probe.Guest.Read(pointer, 1)[0]);
+            Assert.AreEqual((ushort)1, api.FreeResource(handle));
+            Assert.AreEqual((ushort)0, api.State.Blocks.Unlock(handle));
+            Assert.AreEqual((ushort)0, api.FreeResource(handle));
+        }
+        Assert.AreEqual(0, api.LoadedResourceCount);
+    }
+
+    [TestMethod]
     public void RawResourceHasOneIdentityAndALockedGuestPointerUntilUnlockAndFree()
     {
         var (file, image) = BitmapResourceFixture.ResourceFile();

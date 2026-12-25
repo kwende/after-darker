@@ -11,6 +11,9 @@ internal sealed record StarryNightState(ushort Instance, ushort Hdc, FarPointer1
 internal sealed class StarryNightProfile(ushort buildings = 30) : ModuleProfile<StarryNightState>
 {
     internal const ushort StackTop = 0xF000, HostInstanceOffset = 0x0560;
+    // Preserve ADW30's existing DOS clock path. Adding WF_PMODE selects
+    // KERNEL #102 (DOS3Call) during INITIALIZE. See docs/research/five-originals.md.
+    internal const ushort WindowsFlags = 0x0412;
     public override int InstructionLimit => 200_000;
     public override string Name => "Starry Night";
     public override string Sha256 => SupportedModules.StarryNightSha256;
@@ -49,13 +52,4 @@ internal sealed class StarryNightProfile(ushort buildings = 30) : ModuleProfile<
         if (result != AfterDarkHostContract.PrimaryPaletteRequest)
             throw new NotSupportedException($"Unexpected Starry Night BLANK reply {result}.");
     }
-
-    // Constants use offset-only relocations. WINFLAGS selects the DOS clock path.
-    internal static ushort? ImportedConstant(NeImport import) => import switch
-    {
-        { Module: "KERNEL", Ordinal: 113 } => 3,      // __AHSHIFT
-        { Module: "KERNEL", Ordinal: 114 } => 8,      // __AHINCR
-        { Module: "KERNEL", Ordinal: 178 } => 0x412,  // __WINFLAGS
-        _ => null
-    };
 }

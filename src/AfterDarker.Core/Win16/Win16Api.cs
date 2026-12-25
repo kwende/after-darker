@@ -13,11 +13,89 @@ namespace AfterDarker.Core.Win16;
 /// </summary>
 public sealed partial class Win16Api(Win16ApiState state)
 {
-    /// <summary>Per-guest Windows state; never shared across simultaneously loaded modules.</summary>
+    /// <summary>Shared by images in one guest. Each session has independent Windows state.</summary>
     public Win16ApiState State { get; } = state;
+
+    /// <summary>Copy the mapped image's guest path and return the character count excluding the NUL.</summary>
+    /// <remarks>Our paths are ASCII. Reserve one byte of the caller's capacity for the terminator.
+    /// The module can query itself before it is visible to LoadLibrary. See docs/win16-implementations.md.</remarks>
+    public ushort GetModuleFileName(ushort instance, FarPointer16 destination, short capacity)
+    {
+        if (capacity <= 0 || State.ResourcesFor(instance)?.GuestPath is not { } path) return 0;
+        int length = Math.Min(path.Length, capacity - 1);
+        byte[] result = new byte[length + 1];
+        System.Text.Encoding.ASCII.GetBytes(path.AsSpan(0, length), result);
+        State.Memory.Write(destination, result);
+        return (ushort)length;
+    }
+
+    /// <summary>Resolve a bare DLL name against this guest's already started static dependencies.</summary>
+    /// <remarks>Static imports keep these images alive for the session. Never search the host
+    /// filesystem, map a new image or recursively run guest startup from a gateway.</remarks>
+    public ushort LoadLibrary(FarPointer16 fileName)
+    {
+        const ushort fileNotFound = 2, pathNotFound = 3;
+        string name = ReadGuestName(fileName, "Library");
+        if (name.AsSpan().IndexOfAny('/', '\\', ':') >= 0) return pathNotFound;
+        if (name.EndsWith(".DLL", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        ushort instance = State.FindStartedLibrary(name);
+        return instance == 0 ? fileNotFound : instance;
+    }
+
+    /// <summary>Read a named INI setting in a guest with no private profile files.</summary>
+    /// <remarks>All lookups miss. Validate the guest strings without opening any host path.
+    /// See docs/win16-implementations.md for the Win16 truncation result.</remarks>
+    public ushort GetPrivateProfileString(FarPointer16 section, FarPointer16 key, FarPointer16 defaultValue,
+        FarPointer16 destination, short capacity, FarPointer16 fileName)
+    {
+        if (capacity <= 0) return 0;
+        if (section == default || key == default)
+            throw new NotSupportedException("Private profile enumeration is not supported.");
+
+        Span<byte> bytes = stackalloc byte[GuestStringCapacity];
+        ReadGuestString(section, "Profile section", bytes);
+        ReadGuestString(key, "Profile key", bytes);
+        ReadGuestString(fileName, "Profile filename", bytes);
+        // Snapshot the default before writing, including when the buffers overlap.
+        int length = defaultValue == default ? 0 : ReadGuestString(defaultValue, "Profile default", bytes);
+        int copied = Math.Min(length, capacity - 1);
+        bytes[copied] = 0;
+        State.Memory.Write(destination, bytes[..(copied + 1)].ToArray());
+        // The Windows 3.0 SDK specifies nSize on truncation of a single value.
+        return (ushort)Math.Min(length, capacity);
+    }
+
+    private const int GuestStringCapacity = 255;
+
+    private string ReadGuestName(FarPointer16 name, string kind)
+    {
+        Span<byte> bytes = stackalloc byte[GuestStringCapacity];
+        int length = ReadGuestString(name, $"{kind} name", bytes);
+        return System.Text.Encoding.Latin1.GetString(bytes[..length]);
+    }
+
+    /// <summary>Read a bounded NUL-terminated byte string without wrapping its segment offset.</summary>
+    private int ReadGuestString(FarPointer16 source, string field, Span<byte> bytes)
+    {
+        if (source.Selector == 0) throw new InvalidDataException($"{field} requires a non-null selector.");
+        for (int i = 0; i < bytes.Length && source.Offset + i < 65536; i++)
+        {
+            byte value = State.Memory.Read(new(source.Selector, (ushort)(source.Offset + i)), 1)[0];
+            if (value == 0) return i;
+            bytes[i] = value;
+        }
+        throw new InvalidDataException($"{field} is not terminated within the supported guest bounds.");
+    }
+
     /// <summary>The guest has no input queue. Neither down nor pressed-since-last-poll is set.</summary>
     /// <remarks>The host retains exclusive responsibility for handling real input and exiting playback.</remarks>
     public ushort GetAsyncKeyState(short virtualKey) => 0;
+    /// <summary>Borrow a common display context for the guest screen (NULL HWND).</summary>
+    public ushort GetDC(ushort hwnd) => Drawing.GetDC(hwnd);
+    /// <summary>Release a common context acquired by GetDC for the same target.</summary>
+    public bool ReleaseDC(ushort hwnd, ushort hdc) => Drawing.ReleaseDC(hwnd, hdc);
+    /// <summary>Query a Win16 display capability using a signed device index.</summary>
+    public short GetDeviceCaps(ushort hdc, short index) => Drawing.GetDeviceCaps(hdc, index);
     /// <summary>Return the DC's logical origin as a packed signed Y:X coordinate pair.</summary>
     public uint GetWindowOrg(ushort hdc) => Drawing.GetWindowOrg(hdc);
     /// <summary>Choose the logical coordinate at device pixel zero, returning the previous packed origin.</summary>
@@ -37,7 +115,7 @@ public sealed partial class Win16Api(Win16ApiState state)
     /// <summary>Fill/outline a rectangle with the selected objects, preserving the current point.</summary>
     public bool Rectangle(ushort hdc, short left, short top, short right, short bottom) =>
         Drawing.Rectangle(hdc, new(left, top, right, bottom));
-    /// <summary>Delete an unselected owned pen or brush; stock objects remain host-owned.</summary>
+    /// <summary>Delete an owned GDI object, including a logical palette. Stock objects remain host-owned.</summary>
     public bool DeleteObject(ushort handle) => Drawing.DeleteObject(handle);
     /// <summary>Move the HDC current point; return its previous coordinates packed as Y:X.</summary>
     public uint MoveTo(ushort hdc, short x, short y) => Drawing.MoveTo(hdc, x, y);
@@ -47,13 +125,17 @@ public sealed partial class Win16Api(Win16ApiState state)
     /// <summary>Return the Windows version configured by the host.</summary>
     public uint GetVersion() => State.WindowsVersion;
 
+    /// <summary>KERNEL #132 returns the guest's Windows configuration, zero-extended to DX:AX.</summary>
+    public uint GetWinFlags() => State.WindowsFlags;
+
     /// <summary>Write the signed corners verbatim into guest memory; Win16's return type is void.</summary>
     public void SetRect(FarPointer16 destination, short left, short top, short right, short bottom)
         => State.Memory.Write(destination, new Rectangle16(left, top, right, bottom).Encode());
 
-    /// <summary>Return a stock white/black/null brush or pen; stock objects do not consume owned-object pools.</summary>
+    /// <summary>Return a permanent guest brush, pen or default palette without consuming an owned-object slot.</summary>
     public ushort GetStockObject(short index) => index switch
     {
+        Win16Drawing.DefaultPaletteIndex => Win16Drawing.DefaultPaletteHandle,
         Win16Drawing.BlackBrushIndex => Win16Drawing.BlackBrushHandle,
         Win16Drawing.WhiteBrushIndex => Win16Drawing.WhiteBrushHandle,
         Win16Drawing.BlackPenIndex => Win16Drawing.BlackPenHandle,
@@ -94,7 +176,7 @@ public sealed partial class Win16Api(Win16ApiState state)
     private Win16Drawing Drawing => State.Drawing ?? throw new NotSupportedException("No drawing surface was supplied.");
 
     /// <summary>
-    /// Validate the loader's reserved local heap and publish its per-guest allocator.
+    /// Validate the loader's reservation, publish the local heap and take the initial DGROUP lock.
     /// Memory is already mapped; this call establishes ownership, not an OS allocation.
     /// </summary>
     public bool LocalInit(ushort dataSelector, ushort start, ushort bytes)
@@ -102,8 +184,8 @@ public sealed partial class Win16Api(Win16ApiState state)
         // Supported DLLs request LocalInit(DS, 0, heapBytes). The loader has
         // already allocated a zero-filled tail after the data segment's static
         // storage. A successful reply is justified only for that exact request.
-        LocalHeapReservation reserved = State.ReservedHeap;
-        if (State.InitializedHeap is not null || dataSelector != reserved.Start.Selector || start != 0 ||
+        LocalHeapReservation? reserved = State.ReservationFor(dataSelector);
+        if (reserved is null || State.LocalHeapFor(dataSelector) is not null || start != 0 ||
             bytes == 0 || bytes != reserved.Length)
             throw new NotSupportedException("LocalInit request does not match the prepared data-segment heap reservation.");
         if (State.Memory.Read(reserved.Start, bytes).Any(b => b != 0))
@@ -112,10 +194,22 @@ public sealed partial class Win16Api(Win16ApiState state)
         // Tutorial 06 can exercise the DLL's own failure path without changing
         // guest machine code. A failed initialization publishes no usable heap.
         if (!State.LocalInitSucceeds) return false;
-        State.LocalHeap = new Win16LocalHeap(State.Memory, reserved, State.LocalHeapCapacityBytes);
-        State.InitializedHeap = reserved;
+        State.InitializeHeap(reserved);
         return true;
     }
+
+    /// <summary>Take an additional lock on an initialized DGROUP. Return its selector or zero on failure.</summary>
+    public ushort LockSegment(ushort dataSelector, ushort segment) =>
+        State.LockDataSegment(ResolveSegment(dataSelector, segment));
+
+    /// <summary>Release a segment lock. False means the final lock was released.</summary>
+    /// <remarks>The loader keeps the segment mapped regardless of its lock count.</remarks>
+    public bool UnlockSegment(ushort dataSelector, ushort segment) =>
+        State.UnlockDataSegment(ResolveSegment(dataSelector, segment));
+
+    // Win16 LockData/UnlockData pass FFFFh for the calling image's current DS.
+    private static ushort ResolveSegment(ushort dataSelector, ushort segment) =>
+        segment == ushort.MaxValue ? dataSelector : segment;
 
     /// <summary>Allocate from the heap selected by caller DS; return a Win16 handle or zero for exhaustion.</summary>
     public ushort LocalAlloc(ushort dataSelector, LocalMemoryFlags flags, ushort bytes)
@@ -133,16 +227,27 @@ public sealed partial class Win16Api(Win16ApiState state)
 
     private Win16LocalHeap GetLocalHeap(ushort dataSelector)
     {
-        Win16LocalHeap heap = State.LocalHeap ?? throw new InvalidOperationException("LocalInit has not established a local heap.");
+        if (State.ReservationFor(dataSelector) is null)
+            throw new NotSupportedException($"No local heap belongs to caller DS={dataSelector:X4}.");
+        Win16LocalHeap heap = State.LocalHeapFor(dataSelector) ??
+            throw new InvalidOperationException("LocalInit has not established a local heap.");
         heap.RequireOwner(dataSelector);
         return heap;
     }
 
-    /// <summary>Allocate one fixed global block. The caller supplies a DWORD byte count.</summary>
-    public ushort GlobalAlloc(GlobalMemoryFlags flags, uint bytes) => State.Blocks.Allocate(flags, bytes);
+    /// <summary>Allocate a fixed or movable block of consecutive selectors for a DWORD byte count.</summary>
+    public ushort GlobalAlloc(GlobalMemoryFlags flags, uint bytes, ushort callerCodeSelector = 0) =>
+        State.Blocks.Allocate(flags, bytes, callerCodeSelector);
 
     /// <summary>Release a guest-owned allocation. Failure returns the original handle.</summary>
     public ushort GlobalFree(ushort handle) => State.Blocks.Free(handle);
+
+    /// <summary>Return the queried selector in the high word and its owning heap handle in the low word, or zero.</summary>
+    public uint GlobalHandle(ushort selector)
+    {
+        ushort handle = State.Blocks.HandleFor(selector);
+        return handle == 0 ? 0u : ((uint)selector << 16) | handle;
+    }
 
     /// <summary>Hold a guest-owned block until GlobalUnWire.</summary>
     public FarPointer16 GlobalWire(ushort handle) => State.Blocks.Wire(handle);
@@ -153,7 +258,7 @@ public sealed partial class Win16Api(Win16ApiState state)
     /// <summary>Resolve a handle, taking a counted borrow only for resident host blocks.</summary>
     public FarPointer16 GlobalLock(ushort handle) => State.Blocks.Lock(handle);
 
-    /// <summary>Release a resident borrow. Ordinary fixed global allocations return zero.</summary>
+    /// <summary>Release a resident borrow. Nondiscardable heap allocations return zero.</summary>
     public ushort GlobalUnlock(ushort handle) => State.Blocks.Unlock(handle);
 
     /// <summary>Return the guest address of our explicitly supplied empty environment.</summary>

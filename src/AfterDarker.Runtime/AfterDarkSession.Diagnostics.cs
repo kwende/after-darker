@@ -6,6 +6,36 @@ namespace AfterDarker.Runtime;
 // Nested types retain the tutorial-facing API; this file describes the diagnostic snapshots.
 public partial class AfterDarkSession<TState>
 {
+    /// <summary>Inspect a stopped import with a separately established Pascal signature, without returning.</summary>
+    internal Win16CallFrame ReadFaultedPascalFrame(int argumentBytes)
+    {
+        RequireState(SessionState.Faulted);
+        return new Win16Stack(guest, Stack, EmptyStack).ReadCallFrame(argumentBytes, "faulted import");
+    }
+
+    /// <summary>Copy checked guest bytes for postmortem comparisons before the faulted session is disposed.</summary>
+    internal byte[] ReadFaultedMemory(FarPointer16 address, int count)
+    {
+        RequireState(SessionState.Faulted);
+        return guest.Read(address, count);
+    }
+
+    /// <summary>Inspect an unfinished display or selected bitmap without publishing a playback frame.</summary>
+    internal byte[] CopyFaultedDevicePixels(ushort hdc)
+    {
+        RequireState(SessionState.Faulted);
+        RequireDrawing();
+        return drawing!.CopyDevicePixels(hdc);
+    }
+
+    /// <summary>Detach an owned bitmap between guest calls or after a diagnostic stop.</summary>
+    internal byte[] CopyBitmapPixels(ushort handle)
+    {
+        RequireState(SessionState.Initialized, SessionState.Ready, SessionState.Faulted);
+        RequireDrawing();
+        return drawing!.CopyBitmapPixels(handle);
+    }
+
     /// <summary>One completed lifecycle invocation, including guest-written return value and observed globals.</summary>
     /// <param name="Name">Lifecycle label.</param>
     /// <param name="Registers">CPU state after the guest caller stored AX.</param>

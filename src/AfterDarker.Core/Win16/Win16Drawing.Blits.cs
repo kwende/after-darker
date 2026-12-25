@@ -7,6 +7,15 @@ public sealed partial class Win16Drawing
     /// <summary>SRCCOPY is a ternary raster-operation encoding, distinct from the DC's binary ROP2.</summary>
     public const uint SourceCopy = 0x00CC0020;
 
+    /// <summary>Copy a decoded 1:1 DIB into the selected target with the destination DC's origin and clip.</summary>
+    internal void CopyDib(ushort hdc, short x, short y, DecodedBitmap image)
+    {
+        var destination = RequireDeviceContext(hdc);
+        int changed = destination.CopyDib(image, x, y);
+        RecordOperation("StretchDIBits", hdc, new(x, y,
+            (short)Math.Min(short.MaxValue, x + image.Width), (short)Math.Min(short.MaxValue, y + image.Height)), changed);
+    }
+
     /// <summary>Copy an unscaled region between registered DCs. Each origin applies to its own coordinate space.</summary>
     public bool BitBlt(ushort destinationHdc, short destinationX, short destinationY, short width, short height,
         ushort sourceHdc, short sourceX, short sourceY, uint rasterOperation)

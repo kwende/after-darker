@@ -77,7 +77,14 @@ public sealed class RegionDrawingTests
         drawing.BitBlt(1, 0, 0, 3, 2, memory, 0, 0, Win16Drawing.SourceCopy);
         CollectionAssert.AreEqual(new byte[] { 0x44, 0x55, 0x66, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 }, display.CopyRgb()[..9]);
         Assert.Throws<NotSupportedException>(() => drawing.SetPixel(memory, 0, 0, 0xFF));
-        Assert.Throws<NotSupportedException>(() => drawing.CreateCompatibleBitmap(memory, 1, 1));
+        // A selected one-bit resource also supplies the format for a new bitmap.
+        ushort mask = drawing.CreateCompatibleBitmap(memory, 1, 1);
+        Assert.AreEqual(bitmap, drawing.SelectObject(memory, mask));
+        drawing.BitBlt(1, 0, 0, 1, 1, memory, 0, 0, Win16Drawing.SourceCopy);
+        CollectionAssert.AreEqual(new byte[] { 0x11, 0x22, 0x33 }, display.CopyRgb()[..3]);
+        Assert.IsFalse(drawing.DeleteObject(mask));
+        Assert.AreEqual(mask, drawing.SelectObject(memory, bitmap));
+        Assert.IsTrue(drawing.DeleteObject(mask));
         Assert.IsTrue(drawing.DeleteDC(memory)); Assert.IsTrue(drawing.DeleteObject(bitmap));
     }
 

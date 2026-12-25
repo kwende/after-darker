@@ -13,13 +13,23 @@ public interface IGuestMemory16
         throw new NotSupportedException("This guest memory provider does not support preflight write validation.");
 }
 
-/// <summary>Optional machine capability for an owned data segment. Calls occur with the CPU stopped.</summary>
+/// <summary>Optional machine capability for owned guest data. Calls occur with the CPU stopped.</summary>
 public interface IGuestSegmentPool
 {
-    /// <summary>Map a fresh zeroed segment of 1..65536 bytes. Return selector zero on pool exhaustion.</summary>
+    /// <summary>Win16 standard mode advances one GDT entry for each full 16-bit offset range.</summary>
+    const int SegmentBytes = 1 << 16, SelectorIncrement = 8;
+
+    /// <summary>Map a fresh zeroed block. Return its first aligned selector or zero on exhaustion.</summary>
+    /// <remarks>Each subsequent 64 KiB starts at the next GDT selector (+8). Failure leaves no partial block.</remarks>
     ushort Acquire(int bytes);
 
-    /// <summary>Retire only a live segment returned by Acquire, including its backing pages.</summary>
+    /// <summary>Largest supported request. Single-segment providers need no range support.</summary>
+    int MaximumBlockBytes => SegmentBytes;
+
+    /// <summary>Normalize a live selector to the start of its allocation for handle lookup.</summary>
+    ushort FirstSelectorFor(ushort selector) => selector;
+
+    /// <summary>Retire a whole block by the first selector returned by Acquire.</summary>
     void Release(ushort selector);
 }
 
@@ -27,12 +37,14 @@ public interface IGuestSegmentPool
 /// <remarks>Only the heap can retire guest allocations. See docs/win16-implementations.md.</remarks>
 public sealed partial class GuestGlobalBlocks(IGuestMemory16 memory)
 {
-    private sealed class Block(FarPointer16 address, int length, bool fixedAllocation = false)
+    private sealed class Block(FarPointer16 address, int length, bool heapAllocation = false)
     {
         public FarPointer16 Address { get; } = address;
         public int Length { get; } = length;
-        public bool FixedAllocation { get; } = fixedAllocation;
-        // Resident handles count host borrows. Fixed heap objects count explicit wires only.
+        public bool HeapAllocation { get; } = heapAllocation;
+        // A DLL may have many code segments. Zero leaves the allocation outside DLL cleanup.
+        public ushort SharedOwnerCode { get; init; }
+        // Resident handles count host borrows. Nondiscardable heap objects count explicit wires only.
         public ushort Locks { get; set; }
     }
     private readonly Dictionary<ushort, Block> blocks = [];
@@ -48,10 +60,11 @@ public sealed partial class GuestGlobalBlocks(IGuestMemory16 memory)
     public FarPointer16 Lock(ushort handle)
     {
         Block block = Find(handle);
-        // Protected-mode GlobalLock on ordinary fixed memory returns a pointer
-        // without taking a movable/discardable lock (Microsoft Q61285).
-        if (block.FixedAllocation)
-            memory.ValidateWrite(block.Address, block.Length);
+        // In protected mode a selector survives relocation. GlobalLock on a
+        // nondiscardable heap block takes no counted lock, even when movable
+        // (Microsoft Q61285). DGROUP and discardable objects are separate cases.
+        if (block.HeapAllocation)
+            ValidateHeapBlock(block);
         else
         {
             _ = memory.Read(block.Address, block.Length);
@@ -64,18 +77,18 @@ public sealed partial class GuestGlobalBlocks(IGuestMemory16 memory)
     public ushort Unlock(ushort handle)
     {
         Block block = Find(handle);
-        if (block.FixedAllocation) return 0;
+        if (block.HeapAllocation) return 0;
         if (block.Locks == 0) throw new InvalidOperationException($"Unbalanced GlobalUnlock({handle:X4}).");
         return --block.Locks;
     }
 
     /// <summary>Release the registration only after the final unlock.</summary>
     internal bool Unregister(ushort handle) =>
-        Find(handle) is { FixedAllocation: false, Locks: 0 } && blocks.Remove(handle);
+        Find(handle) is { HeapAllocation: false, Locks: 0 } && blocks.Remove(handle);
 
     public int OutstandingLocks => blocks.Values.Sum(b => b.Locks);
     /// <summary>Host records and resource borrows must always balance by the end of a lifecycle call.</summary>
-    public int ResidentLocks => blocks.Values.Where(b => !b.FixedAllocation).Sum(b => b.Locks);
+    public int ResidentLocks => blocks.Values.Where(b => !b.HeapAllocation).Sum(b => b.Locks);
     private Block Find(ushort handle) => blocks.TryGetValue(handle, out Block? block) ? block
         : throw new InvalidOperationException($"Unknown global handle {handle:X4}; no guest pointer returned.");
 }
