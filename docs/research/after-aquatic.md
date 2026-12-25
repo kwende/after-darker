@@ -1,8 +1,8 @@
 # After Aquatic Realm
 
 On December 24, 2026 we tried the five remaining [Milestone 1](../milestones/milestone-1.md)
-primary images against `6028ad1`. These are diagnostic results. None of the
-five has a production profile or an Ocuvera acceptance run.
+primary images against `6028ad1`. These are diagnostic results. At the time of this probe none had a production profile.
+[Clocks](clocks.md), [Globe](globe.md), [Vertigo](vertigo.md) and [Marbles](marbles.md) subsequently passed production and Ocuvera checks.
 
 ## First stops
 
@@ -26,7 +26,7 @@ probe use the normal BitmapModuleProfile startup checks.
 | --- | --- | --- | --- | --- | --- | --- |
 | Clocks | 08F9 | 0120 | 08F3 | 08FB | 08F5 | 9 |
 | Globe | 11BC | 02B4 | 11BA | 11B6 | 11B2 | 7 |
-| Marbles | 080A | 011C | 080C | 0812 | 080E | Unknown |
+| Marbles | 080A | 011C | 080C | 0812 | 080E | [9](marbles.md#the-nine-interrupts) |
 | Vertigo | 0972 | 002A | 095C | 0962 | 0988 | 3 |
 
 ## Why Clocks comes first
@@ -72,6 +72,8 @@ profile, cleanup and rotation in both hosts. No experimental replies or
 raster shortcuts were added to production.
 
 ## Other leads
+
+These are the initial probe results. See the linked module records above for subsequent work.
 
 - **Globe** passed initialization when the probe returned false for
   IsWindow(0). BLANK then reached KERNEL!lstrcpy (#88). Further needs are unknown.

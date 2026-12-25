@@ -12,14 +12,13 @@ the remaining original modules still retain their existing scope.
 
 ## Current position
 
-On December 24, **21 of 26 selections** ran in After Darker and passed
+On December 24, **25 of 26 selections** ran in After Darker and passed
 local playback, rotation, restart and shutdown in the published Ocuvera
-single-file saver using offscreen windows. The five
-remaining selections have identified artifacts and unresolved compatibility
-work. See the [five new profiles and their evidence](../research/five-originals.md)
-and [integration record](../ocuvera-integration.md).
+single-file saver using offscreen windows. Flying Toasters Pro is parked.
+See the [Marbles execution record](../research/marbles.md) and the
+[integration record](../ocuvera-integration.md).
 
-The runtime supports **26 originals in total**. Can of Worms, Punch Out, Puzzle,
+The runtime supports **30 originals in total**. Can of Worms, Punch Out, Puzzle,
 Warp and Zot! are outside the fixed list. Warp was added as an optional original
 alongside this batch. It leaves the approved 26 selections unchanged.
 
@@ -36,16 +35,16 @@ It preserves the owner's order; order is not a mandated implementation sequence.
 | 2 | Rose | `AD30/ROSE.AD` | **Supported** with two named raw tables |
 | 3 | Spheres | `AD30/SPHERES.AD` | **Supported**: shaded color spheres, clearing after 100 spheres |
 | 4 | Aquatic Realm | `AD20/AQUA.AD` | **Supported** with [AD_RSRC and WIN87EM](../research/ad-rsrc-investigation.md#the-184-bytes). Verified fish, mirrored sprites, live playback and DLL cleanup. |
-| 5 | Clocks | `AD20/CLOCKS.AD`; `AD30/CLOX3.AD` is an alternative version | Unimplemented. Diagnostic clock and moving hands in an isolated build. Needs silent sound-file handling, two-pixel lines and live DOS time. |
+| 5 | Clocks | `AD20/CLOCKS.AD`; `AD30/CLOX3.AD` is an alternative version | **Supported** with [live local time and two-pixel hands](../research/clocks.md). |
 | 6 | Down the Drain | `AD20/DRAINO.AD` | **Supported** over a generated color pattern |
 | 7 | Fade Away | `AD20/FADE.AD` | **Supported**: Radar effect over a white image |
 | 8 | GeoBounce | `AD20/3DBOUNCE.AD` | **Supported**: shaded tetrahedron profile |
-| 9 | Globe | `AD20/GLOBE.AD` | Unimplemented. Reached IsWindow. A null-window probe then reached lstrcpy. |
+| 9 | Globe | `AD20/GLOBE.AD` | **Supported** with the [original Earth map](../research/globe.md) in `BITMAPS/EARTH.BMP`. |
 | 10 | Gravity | `AD20/GRAV.AD` | **Supported**: four colored balls, silent |
 | 11 | Hard Rain | `AD20/RAIN.AD` | **Supported**: five-drop profile |
 | 12 | Lasers | `AD20/LASER.AD` | **Supported**: three-ray profile |
 | 13 | Magic | `AD20/MAGIC.AD` | **Supported**: 100-line trail, horizontal mirroring |
-| 14 | Marbles | `AD20/MARBLES.AD` | Unimplemented. Reached a GDI.EXE size check in AD_RSRC after LoadLibrary returned an error. |
+| 14 | Marbles | `AD20/MARBLES.AD` | **Supported**. [Original board and guest-requested restart](../research/marbles.md#board-lifetime) with AD_RSRC and WIN87EM. |
 | 15 | Mondrian | `AD20/MONDRIAN.AD` | **Supported** |
 | 16 | Mountains | `AD20/MOUNTAIN.AD` | **Supported**. [Earth, complexity 3, zoom 50](../research/mountains.md). Thirteen settled landscapes in three minutes live. |
 | 17 | Nocturnes | `AD20/NOCTURNE.AD` | **Supported**: colored eye sprites |
@@ -55,9 +54,9 @@ It preserves the owner's order; order is not a mandated implementation sequence.
 | 21 | Spiral Gyra | `AD20/SGYRA.AD` | **Supported** |
 | 22 | Stained Glass | `AD20/STAINED.AD` | **Supported**: fixed color controls |
 | 23 | String Theory | `AD20/STRING.AD` | **Supported**: three groups of 100 strings |
-| 24 | Vertigo | `AD20/VERTIGO.AD` | Unimplemented. Reached RealizePalette on first draw. Palette work and cleanup remain. |
+| 24 | Vertigo | `AD20/VERTIGO.AD` | **Supported** with [animated palette indices and pie sectors](../research/vertigo.md). |
 | 25 | Wrap Around | `AD20/WRAP.AD` | **Supported** with direct RGB colors |
-| 26 | Flying Toasters | `AD30/TOASTER3.AD`, internally **Flying Toasters Pro** | Unimplemented. Linking with ADXPL300 and ADTOOL rejected a shared-data export prologue. |
+| 26 | Flying Toasters | `AD30/TOASTER3.AD`, internally **Flying Toasters Pro** | **Parked** while finishing the older originals. Linking with ADXPL300 and ADTOOL rejected a shared-data export prologue. |
 
 “Prior loader barrier” refers to the September 20 execution audit of the same
 hash, not a newly executed probe or an exhaustive missing-feature list. The
@@ -73,10 +72,9 @@ and earlier execution/test records, not filename matching.
   matching our existing profile. No new module is implied by the spelling.
 - **Geo Bounce → GeoBounce.** This is the existing `3DBOUNCE.AD` profile.
 - **Flying Toasters:** our identified artifact is **Flying Toasters Pro**,
-  resident module `TOASTPRO`. Target that available version for this family;
-  do not claim to have identified or supported a separate classic version.
+  resident module `TOASTPRO`. The owner has parked that version. A separate classic version remains unidentified.
 - **Clocks:** both Clocks and Clocks 3.0 are present as different hashes. The
-  older `CLOCKS.AD` is the starting target, not a requirement to support both.
+  older `CLOCKS.AD` is the supported selection. `CLOX3.AD` remains untested.
 - **Aquatic Realm:** `AQUA.AD` matches the original local
   `Aquatic Realm.ad.dll` byte for byte. `FISH3.AD` identifies itself as Fish Pro
   and is not silently substituted for Aquatic Realm.
@@ -90,8 +88,7 @@ and earlier execution/test records, not filename matching.
 One verified version per selection is sufficient, consistent with the owner's
 acceptance of older or updated modules. Preserve distinct versions and record
 any target change by hash; do not overwrite binaries or silently broaden the
-milestone to every variant. The proposed Pro/older-Clocks choices are explicit
-starting targets and can be changed without expanding the 26-name scope.
+milestone to every variant. Flying Toasters Pro remains within the approved list while parked.
 
 ## Completion criteria
 
@@ -126,10 +123,10 @@ GlobalAlloc in Penrose, CreatePalette in Vertigo and keyboard/text services
 in Mountains after retaining x87 sites. Penrose now uses the shared heap,
 polygon regions and its own instruction budget. Mountains now reuses the
 polygon scanlines and has per-DC fill mode, status text and a no-input policy.
-Aquatic Realm now runs with AD_RSRC and WIN87EM. Clocks, Globe and Marbles
-run those same guest libraries. [The five remaining probes](../research/after-aquatic.md)
-put Clocks first. Its original code completed the full lifecycle in a diagnostic
-build, and the hand coordinates provide a direct test of timekeeping.
+Aquatic Realm, Clocks, Globe and Marbles share AD_RSRC and WIN87EM.
+Vertigo uses animated palette entries and runs from its .AD file alone.
+The owner has paused expansion. If resumed, the [December probes](../research/after-aquatic.md#other-leads)
+record the unresolved Flying Toasters Pro export prologue and shared data assumptions.
 
 For the remaining choices, focus tracing and shared-service work on these names.
 Use the [WineVDM tracing assessment](../research/winevdm-tracing-assessment.md)

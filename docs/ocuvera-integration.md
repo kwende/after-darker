@@ -57,7 +57,98 @@ Discovery and playback failures are recorded in
 `%LOCALAPPDATA%\ocuvera-screensaver\after-dark.log` (bounded rolling log).
 
 The runtime decodes embedded resources and links the two guest DLLs needed
-by Aquatic Realm. No proprietary files are copied into builds or publish output.
+by Aquatic Realm, Clocks, Globe and Marbles. No proprietary files are copied into
+builds or publish output.
+
+## Marbles
+
+Include `AFTERDRK/AD20/MARBLES.AD` or the identical `Marbles.ad` alongside
+the two verified guest libraries from the [Globe layout](#globe).
+Marbles does not need the Earth map. The shared runtime runs the original
+with fixed controls and silent audio. When the module requests
+[a fresh board](research/marbles.md#board-lifetime), the worker shuts down
+that guest and starts the same original on a new board. Ocuvera continues
+the current scene on the same mirrored bitmap and rotation timer.
+
+In a separate seven-minute run, the 640×480 live player received
+14,718 changed images from the mailbox across two guest-requested restarts.
+The last sample reported 16,803 changed images at draw 16,992. The mailbox
+retains only the newest pending image. Stop took 97 ms with zero live
+global blocks in the final guest.
+
+The December 24 published SingleFileScr passed native verification and
+offscreen playback of **30 originals**. SHA-256
+`25D9D9EF7BB8657AE44F7CF315A805F90F670F7C693E4A25C6E7709B48477386`.
+Marbles presented eight frames with one mirror, rotated to Whitney, and
+presented two more after restart. The first guest released all 250 global
+allocations and returned CLOSE=0 and WEP=1. A separate two-original check
+observed Whitney, Vertigo, Marbles and Whitney at simulated 11:59 PM,
+midnight, 3 AM and 6 AM. The standalone WPF host presented 30 frames and
+four on restart. These checks used the published build before installation.
+Physical placement, unattended idle activation and a second machine remain
+unverified.
+
+## Vertigo
+
+Include the verified `AFTERDRK/AD20/VERTIGO.AD` or its identical
+`Vertigo.ad` copy. [Vertigo](research/vertigo.md) ran without a separate
+library or bitmap. The normal RGB mailbox carries palette-only updates
+and the secondary window mirrors the same UI-owned bitmap.
+
+On December 24 the published and installed x64 SingleFileScr both passed
+native verification and offscreen rotation for **29 originals**. The installed
+SHA-256 is `C95DE1C427611017E375063C60C8EBB1A4C880676928614BF3D6C86D75E9A4FA`.
+The prior Globe build was backed up before replacement. Vertigo presented
+eight frames before restart in both runs. After restart the staged build
+presented two frames and the installed copy three, with one mirror throughout. CLOSE returned
+zero, WEP returned one and all allocations were retired. A two-original
+collection exercised Whitney, Mountains, Vertigo and Whitney across
+simulated midnight and 6 AM. These checks do not exercise idle activation,
+physical monitor placement or a second machine.
+
+## Globe
+
+For [AD20 Globe](research/globe.md), point the collection at a folder
+containing these four original inputs. The example follows the Windows 98
+extraction layout.
+
+```text
+collection/
+  AFTERDRK/AD20/GLOBE.AD
+  AFTERDRK/BITMAPS/EARTH.BMP
+  WINDOWS/AD_RSRC.DLL
+  WINDOWS/SYSTEM/WIN87EM.DLL
+```
+
+The scanner verifies the [input hashes](milestones/milestone-1.json) and
+the runtime checks them again at playback. A missing or altered Earth map
+excludes Globe without affecting the other originals. The runtime supplies
+a fixed map selection to the guest. Ocuvera needs no new settings.
+
+On December 24 the installed System32 single-file saver passed the native
+engine check and offscreen rotation for **28 originals**. Globe presented
+eight frames with one mirror and two more after restart, then returned
+CLOSE=0 and WEP=1. All 55 global allocations were released. The installed
+overnight simulation exercised Whitney, Puzzle, Aquatic Realm and Whitney.
+A separate two-original collection using the same build forced the sequence
+Whitney, Globe, Clocks and Whitney across simulated midnight and 6 AM.
+Physical monitor placement, unattended idle activation and a second machine
+remain open.
+
+## Clocks
+
+Include `AFTERDRK/AD20/CLOCKS.AD` or the identical `Clocks.ad` with the two
+DLLs shown below. Each original is independently eligible. The [Clocks profile](research/clocks.md)
+uses local wall time. The scene adapter and Ocuvera settings are unchanged.
+
+On December 24 the published x64 single-file saver passed the native check
+and offscreen playback for **27 originals**. Clocks presented eight frames
+with one mirror, rotated to Whitney, restarted for two more frames with its
+mirror and shut down with CLOSE=0, WEP=1 and zero live blocks. A separate
+two-original collection exercised Whitney → Aquatic Realm → Clocks → Whitney
+across simulated overnight boundaries. This verifies selection and shutdown
+in the published program. Physical display placement, idle activation and the
+second machine remain separate checks.
 
 ## Aquatic Realm
 

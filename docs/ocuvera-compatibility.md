@@ -1,11 +1,31 @@
 # Hosting original AD modules in Ocuvera Toasters
 
+**December 24 Marbles support.** [Marbles](ocuvera-integration.md#marbles)
+shares AD_RSRC and WIN87EM with Aquatic Realm. The shared playback worker
+handles the guest's request to restart on a full board and retains the
+same mailbox. Direct `IAnimationSession` clients should check
+`RestartRequested` after a draw and close that guest before opening a new
+one. The property defaults to false. No Ocuvera adapter changes are required.
+
+**December 24 Vertigo support.** [Vertigo](ocuvera-integration.md#vertigo)
+needs only its exact .AD file. Palette ownership stays inside the guest
+renderer. The worker publishes the usual RGB frames when palette changes
+affect visible pixels, even on draws without geometry. The optional
+`LocalHeapSnapshot.ReleasedAtUnload` distinguishes the final fixed buffer
+from guest frees. No Ocuvera adapter or settings changes were required.
+
+**December 24 Globe support.** [Globe](ocuvera-integration.md#globe)
+adds a verified external bitmap to `AfterDarkFiles`. `AfterDarkPlayer` and
+the standalone player pass that input through the shared runtime. Direct
+`SupportedModules.Open` callers must also provide the bitmap for this revision.
+The Ocuvera adapter and saved settings stay unchanged.
+
 **December 24 shared libraries.** [Aquatic Realm](ocuvera-integration.md#aquatic-realm)
 is the first original with dependencies. Discovery pairs the selected module
 with both verified DLLs before admitting it to rotation. `AfterDarkPlayer`
 rechecks all three files and passes them to the [session linker](architecture.md#361-keep-original-win16-libraries-available-as-a-design-option)
 on one worker. Ocuvera's adapter and delivery format are unchanged. [LoadLibrary](research/ad-rsrc-investigation.md#original-win87em)
-can only return instances already started in that guest. It cannot fetch absent
+can return started guest dependencies or [resident GDI and USER instances](research/marbles.md#compatibility-model). It cannot fetch absent
 DLLs. `HasShutdownEvidence` checks the additional WEP calls when present.
 
 The [segment locks](win16-implementations.md#automatic-data-segment-locks)
@@ -41,14 +61,14 @@ pixels and needs no font or measurement service.
 [Monochrome masks](win16-implementations.md#compatible-bitmaps) also stay
 inside Core, including [explicit mask allocations](win16-implementations.md#createbitmap).
 Device [bitmap transfers](win16-implementations.md#bitmap-bits) also stay
-in Core. Only AQUA raises the INITIALIZE budgets. The existing intermediate
+in Core. AQUA raises its budgets specifically for INITIALIZE. The existing intermediate
 frame mechanism sends its loading image to the same mailbox before BLANK.
 [Module ownership](research/ad-rsrc-investigation.md#the-184-bytes) balances
 the global heap at shutdown.
 
 [Private profile reads](win16-implementations.md#private-profile-strings)
-use guest defaults. Ocuvera supplies no INI files and its screensaver
-settings remain separate from the original modules' preferences.
+use guest defaults except for Globe's fixed map selection. Ocuvera supplies
+no INI files. Its settings remain separate from the modules' preferences.
 
 The [multi-segment allocator](win16-implementations.md#one-handle-across-multiple-segments)
 retains the existing page budget and one global heap record per allocation.

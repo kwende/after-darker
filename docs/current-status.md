@@ -1,5 +1,135 @@
 # Current Status
 
+## December 24, 2026 - Marbles joins the Ocuvera rotation
+
+**30 supported originals, 25 of 26 milestone selections.** The owner
+paused expansion here. Flying Toasters Pro remains parked. The
+[Milestone 1 manifest](milestones/milestone-1.json) passes the metadata
+audit over 58 paths. No guest files or captures are distributed.
+
+[AD20 Marbles](research/marbles.md#board-lifetime) makes five DOS requests
+at DLL entry and reads the date and time twice. As marbles stack up,
+many small global allocations make individual draws expensive. This
+profile reuses idle pages under the same memory budget, limits the guest
+to 768 dynamic slots and allows 8,192 service exits. Its original code
+requests a fresh board with `RESTART_ME`. The player closes and disposes
+the guest before starting the next board on the same worker. At the
+deterministic draw 4,435, shutdown retired all 14,754 allocations.
+
+A seven-minute 640×480 live worker run observed two guest-requested
+restarts. The last new image arrived at draw 16,992. Stop completed in
+97 ms with no live blocks. These are local measurements.
+
+Release built without warnings. All 623 public tests, 39 local library
+tests and 21 Ocuvera tests passed. The standalone WPF check and
+[published single-file saver](ocuvera-integration.md#marbles) both
+passed playback and restart. Offscreen rotation covered all 30 originals
+with one mirror. A targeted overnight check exercised Vertigo and Marbles.
+The previous build was backed up. Installation was queued on normal exit
+of the running saver. The published build is the verified package here.
+
+## December 24, 2026 - Marbles draws and shuts down in a diagnostic session
+
+[Marbles](research/marbles.md#the-nine-interrupts) made five DOS calls
+during DLL entry and read two date/time pairs in INITIALIZE. Only its
+private profile now expects nine interrupts. The 640×480 diagnostic ran
+600 draws, then a separate 3,600 draws with 3,596 changed images and
+793 successful resizes. Both runs shut down with zero live global blocks.
+All 615 public tests and the new private Marbles test passed. No additional
+runtime failure surfaced. Verify live playback and sizing before adding a
+production profile and testing Ocuvera rotation. Installation is unchanged.
+
+## December 24, 2026 - Marbles returns success from INITIALIZE
+
+[Marbles](research/marbles.md#the-first-resize) advanced from 597 to 1,157
+completed imports. GlobalReAlloc now accepts zero flags for in-place growth.
+All 16 resizes returned their original handles. INITIALIZE returned AX=0
+and no global locks remained. The session then rejected 9 module interrupts
+against the diagnostic profile's provisional 7. Trace those interrupts
+before revising the expectation. We stopped before BLANK and DRAWFRAME.
+Release built cleanly and all 615 public tests passed. No change to rotation
+or installation.
+
+## December 24, 2026 - Marbles passes the three memory checks
+
+[AD20 Marbles](research/marbles.md) passed the global, GDI and USER checks.
+The latter two use one resident guest page per system instance and balanced
+LoadLibrary, GlobalSize and FreeLibrary calls. Release built cleanly and
+all 614 public tests passed. The diagnostic run advanced from 48 to 597
+completed calls. Initialization stopped in AD_RSRC at GlobalReAlloc with
+handle 02ACh, 16 bytes growing to 32, flags 0000h. No frame, shutdown or
+Ocuvera support is claimed. The installed Vertigo build is unchanged.
+
+## December 24, 2026 - Vertigo cycles colors in place
+
+[AD20 Vertigo](research/vertigo.md) passed RealizePalette, then requested
+an indexed solid brush. The original cycles 235 reserved entries. A separate
+per-pixel palette reference lets AnimatePalette change the picture after
+the original brush has been deleted. A copied RGB image still crosses the
+presentation boundary. The selected revision runs from `VERTIGO.AD` alone.
+
+The 640×480 run completed 24,000 draws. Its 7,790 palette changes were
+interspersed with ellipses, pie wedges and wide rectangles. The fixed
+controls are 2/90/100/20. The guest frees a local buffer during CLOSE,
+then rebuilds it. After WEP we identify and retire that final fixed
+948-byte allocation separately from guest frees. Other profiles retain
+the strict local heap check.
+
+Release built without warnings. All 612 public tests, 35 private tests and
+21 Ocuvera tests passed. Original-code tests at three sizes verified visible
+recoloring on a draw with no other GDI call. The WPF player presented
+30 frames, restarted and shut down cleanly. The [installed x64 saver](ocuvera-integration.md#vertigo)
+passed offscreen rotation for **29 originals** after a verified backup. Physical placement, idle
+activation and historical raster fidelity remain unverified.
+
+**24 of 26 milestone selections** are supported. The next older original
+is [Marbles](research/after-aquatic.md#other-leads). Investigate why AD_RSRC
+queries GlobalSize after LoadLibrary returns 2 for GDI.EXE. Flying Toasters
+Pro remains parked.
+
+## December 24, 2026 - Globe projects the original Earth map
+
+[AD20 Globe](research/globe.md) looks up `GlobeFile` in `AD_PREFS.INI`.
+The earlier lstrcpy call belonged to the missing-map error path. One fixed
+answer gives Globe read-only access to the original external `EARTH.BMP`.
+Its own code reads the map, grows a movable block and projects the indexed
+pixels. The shared runtime now handles these file, heap and palette calls.
+Custom map selection and settings are deferred.
+
+With two degrees per draw, 180 distinct projections at 640×480 returned
+exactly to the first face on draw 181. The diagnostic run took about 62
+seconds. Tests at three sizes released all 55 global allocations each time.
+Release built cleanly. All 608 public, 32 private shared-library and 21
+Ocuvera tests passed, as did WPF playback, restart and shutdown.
+
+The queued Clocks and Aquatic Realm update completed. The subsequent
+[Globe build](ocuvera-integration.md#globe) was installed with a verified
+backup. The installed saver passed native verification and offscreen
+rotation of all **28 originals**, including **23 of 26 milestone selections**.
+Unattended idle activation and physical display placement remain unverified.
+Retest Vertigo's RealizePalette call with the new palette support.
+Marbles also remains. Flying Toasters Pro is parked.
+
+## December 24, 2026 - Clocks joins the rotation
+
+[AD20 Clocks](research/clocks.md) uses the same original AD_RSRC and WIN87EM
+as Aquatic Realm. Live DOS time is sampled once per draw. The original
+hands followed scripted minute changes and converged at midnight at three
+resolutions. Two-pixel LineTo reuses the polyline stroke. Sound-file loading
+returns a null handle. A three-minute live run completed 7,779 draws with
+3,980 image changes and no outstanding blocks.
+
+Release built cleanly. All 603 public, 28 private shared-library and 21
+Ocuvera tests passed. WPF playback, restart and close passed. [The published
+x64 saver](ocuvera-integration.md#clocks) passed native verification and
+offscreen rotation, mirroring and restart with 27 originals. The combined
+Clocks and Aquatic Realm update passed rehearsal and was queued for the
+running System32 saver to exit. This records published playback separately
+from installation and unattended idle activation.
+
+**22 of 26 milestone selections** are supported. Globe, Marbles and Vertigo
+remain among the older originals. The owner parked Flying Toasters Pro.
+
 ## December 24, 2026 - Clocks is the next candidate
 
 [Probes of the five remaining originals](research/after-aquatic.md) found

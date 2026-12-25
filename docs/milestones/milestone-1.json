@@ -6,12 +6,12 @@
   "scope": "26 selected original screensavers, followed by integration into the Ocuvera Toasters collection. Additional screensavers are optional after this milestone.",
   "version_policy": "One identified and verified version per selection is sufficient; preserve alternatives without requiring every revision.",
   "completion_policy": "Supported original-code color playback with documented options and adaptations, bounded lifecycle/cleanup and tests, then packaged Ocuvera integration. Native recreations and WineVDM playback alone do not count.",
-  "audit_proof": "December 24 identity audit and original Aquatic Realm execution. All 26 supported originals, including 21 milestone selections, passed offscreen playback, one mirror, rotation, restart and shutdown in the published x64 single-file saver. Physical placement, unattended idle activation of this build, historical fidelity and a second machine remain open.",
-  "supported_registry_sha256": "17C57B8A2D2C94C61C75669E15657885DABD6BD9E750F8A6FC0B54722D0ABE7F",
+  "audit_proof": "December 24 identity audit and original Marbles execution. The published x64 single-file saver passed offscreen playback, one mirror, rotation, restart and shutdown for all 30 originals, including 25 milestone selections. Physical placement, unattended idle activation, historical fidelity and a second machine remain open.",
+  "supported_registry_sha256": "5305B11D604ECF584E4AF73E5463E449629CA876A7D6886426C633287916A53C",
   "counts": {
-    "unimplemented": 5,
-    "supported": 21,
-    "ocuvera_locally_verified": 21
+    "unimplemented": 1,
+    "supported": 25,
+    "ocuvera_locally_verified": 25
   },
   "entries": [
     {
@@ -173,9 +173,9 @@
       "requested_name": "Clocks",
       "name": "Clocks",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "CLOX3.AD is the separately preserved Clocks 3.0 alternative. Either version suffices. Diagnostic clock and moving hands in an isolated build. Needs silent sound-file handling, two-pixel lines and live DOS time.",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "AD20 mantel clock, controls 1/0/40/1, local time during playback and silent audio. CLOX3.AD is a separate untested revision.",
       "artifacts": [
         {
           "role": "primary",
@@ -185,7 +185,7 @@
             "windows98-2026-09-20/AFTERDRK/AD20/CLOCKS.AD"
           ],
           "resident_name": "clocks",
-          "supported_profile": null
+          "supported_profile": "Clocks"
         },
         {
           "role": "alternative_not_additional_requirement",
@@ -195,6 +195,22 @@
             "windows98-2026-09-20/AFTERDRK/AD30/CLOX3.AD"
           ],
           "supported_profile": null
+        },
+        {
+          "role": "dependency",
+          "sha256": "901C15E7FA5E5D9F482806E9C535B3864DB56391CF42B74720AA0F859B60C1C8",
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/WINDOWS/AD_RSRC.DLL"
+          ],
+          "resident_name": "AD_RSRC"
+        },
+        {
+          "role": "dependency",
+          "sha256": "30D6B965D45EDDF306268C9526B01494DF4841B8B530BAB2654C379E1CF49DB2",
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/WINDOWS/SYSTEM/WIN87EM.DLL"
+          ],
+          "resident_name": "WIN87EM"
         }
       ],
       "prior_runtime_evidence": {
@@ -202,6 +218,17 @@
         "source": "docs/research/windows98-readiness-audit.json",
         "category": "additive_relocation",
         "first_failure": "S1:0154: only non-additive internal/imported selector, offset16, and far16:16 relocations are implemented."
+      },
+      "runtime_evidence": {
+        "date": "2026-12-24",
+        "source": "docs/research/clocks.md",
+        "category": "production_supported",
+        "verification": "Original guest hand endpoints tracked a scripted local clock at three sizes through minute changes and midnight. Three-minute live playback, WPF restart and shutdown passed. All 44 global allocations balanced, including 184 bytes retired on DLL unload."
+      },
+      "ocuvera_evidence": {
+        "date": "2026-12-24",
+        "source": "docs/ocuvera-integration.md#clocks",
+        "scope": "Published x64 single-file saver, offscreen playback, one mirror, restart and shutdown. Overnight simulation rotated Whitney to Aquatic Realm to Clocks to Whitney."
       }
     },
     {
@@ -309,9 +336,9 @@
       "requested_name": "Globe",
       "name": "Globe",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "Reached IsWindow. A null-window probe then reached lstrcpy.",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "AD20 with fixed controls 2/40/0/0. Original projection with external EARTH.BMP. Custom maps and settings deferred.",
       "artifacts": [
         {
           "role": "primary",
@@ -321,7 +348,30 @@
             "windows98-2026-09-20/AFTERDRK/AD20/GLOBE.AD"
           ],
           "resident_name": "GLOBE",
-          "supported_profile": null
+          "supported_profile": "Globe"
+        },
+        {
+          "role": "dependency",
+          "sha256": "901C15E7FA5E5D9F482806E9C535B3864DB56391CF42B74720AA0F859B60C1C8",
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/WINDOWS/AD_RSRC.DLL"
+          ],
+          "resident_name": "AD_RSRC"
+        },
+        {
+          "role": "dependency",
+          "sha256": "30D6B965D45EDDF306268C9526B01494DF4841B8B530BAB2654C379E1CF49DB2",
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/WINDOWS/SYSTEM/WIN87EM.DLL"
+          ],
+          "resident_name": "WIN87EM"
+        },
+        {
+          "role": "bitmap",
+          "sha256": "17001EFEB86F6E5A3035C7E12A7A90A5DA48E05C99D9C1E7D3E80CE68868D3A2",
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/AFTERDRK/BITMAPS/EARTH.BMP"
+          ]
         }
       ],
       "prior_runtime_evidence": {
@@ -329,6 +379,17 @@
         "source": "docs/research/windows98-readiness-audit.json",
         "category": "additive_relocation",
         "first_failure": "S1:0166: only non-additive internal/imported selector, offset16, and far16:16 relocations are implemented."
+      },
+      "runtime_evidence": {
+        "date": "2026-12-24",
+        "source": "docs/research/globe.md",
+        "category": "production_supported",
+        "verification": "Original guest read all 25,702 map bytes. 180 distinct faces and exact repeat on draw 181 at 640x480. Three sizes and WPF restart and shutdown passed. All 55 global allocations balanced."
+      },
+      "ocuvera_evidence": {
+        "date": "2026-12-24",
+        "source": "docs/ocuvera-integration.md#globe",
+        "scope": "Installed x64 saver, offscreen playback, one mirror, restart and shutdown. A separate two-original overnight simulation rotated Whitney to Globe to Clocks to Whitney."
       }
     },
     {
@@ -468,9 +529,9 @@
       "requested_name": "Marbles",
       "name": "Marbles",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "Distinct from Spheres. Reached a GDI.EXE size check in AD_RSRC after LoadLibrary returned an error.",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "AD20 Marbles, distinct from Spheres. Controls 50/100/50/0 with AD_RSRC and WIN87EM. The worker honors RESTART_ME after a full board. See docs/research/marbles.md.",
       "artifacts": [
         {
           "role": "primary",
@@ -480,7 +541,23 @@
             "windows98-2026-09-20/AFTERDRK/AD20/MARBLES.AD"
           ],
           "resident_name": "MARBLES",
-          "supported_profile": null
+          "supported_profile": "Marbles"
+        },
+        {
+          "role": "dependency",
+          "sha256": "901C15E7FA5E5D9F482806E9C535B3864DB56391CF42B74720AA0F859B60C1C8",
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/WINDOWS/AD_RSRC.DLL"
+          ],
+          "resident_name": "AD_RSRC"
+        },
+        {
+          "role": "dependency",
+          "sha256": "30D6B965D45EDDF306268C9526B01494DF4841B8B530BAB2654C379E1CF49DB2",
+          "paths_relative_to_ad": [
+            "windows98-2026-09-20/WINDOWS/SYSTEM/WIN87EM.DLL"
+          ],
+          "resident_name": "WIN87EM"
         }
       ],
       "prior_runtime_evidence": {
@@ -808,9 +885,9 @@
       "requested_name": "Vertigo",
       "name": "Vertigo",
       "aliases": [],
-      "runtime_status": "unimplemented",
-      "ocuvera_status": "not_integrated",
-      "note": "Reached RealizePalette on first draw. Palette work and cleanup remain.",
+      "runtime_status": "supported",
+      "ocuvera_status": "locally_verified",
+      "note": "AD20 with fixed controls 2/90/100/20. Original x87, Stingray palette, indexed shapes and AnimatePalette. No helper DLL required on this path.",
       "artifacts": [
         {
           "role": "primary",
@@ -820,7 +897,7 @@
             "windows98-2026-09-20/AFTERDRK/AD20/VERTIGO.AD"
           ],
           "resident_name": "VERTIGO",
-          "supported_profile": null
+          "supported_profile": "Vertigo"
         }
       ],
       "prior_runtime_evidence": {
@@ -828,6 +905,17 @@
         "source": "docs/research/windows98-readiness-audit.json",
         "category": "os_fixup",
         "first_failure": "S2:0BB7: only non-additive internal/imported selector, offset16, and far16:16 relocations are implemented."
+      },
+      "runtime_evidence": {
+        "date": "2026-12-24",
+        "source": "docs/research/vertigo.md",
+        "category": "production_supported",
+        "verification": "24,000 draws including 7,790 palette updates, 13,155 pie sectors, 1,682 ellipses and 886 rectangles. Recoloring without geometry verified at three sizes. The last fixed 948-byte palette buffer retired at unload. WPF restart and shutdown passed."
+      },
+      "ocuvera_evidence": {
+        "date": "2026-12-24",
+        "source": "docs/ocuvera-integration.md#vertigo",
+        "scope": "Installed x64 saver, offscreen playback, one mirror, restart and shutdown. A separate two-original simulation rotated Whitney to Mountains to Vertigo to Whitney."
       }
     },
     {
@@ -869,7 +957,7 @@
       "aliases": [],
       "runtime_status": "unimplemented",
       "ocuvera_status": "not_integrated",
-      "note": "Available artifact is Flying Toasters Pro (resident name TOASTPRO). Target this version. Classic Flying Toasters is not separately identified. Linking with ADXPL300 and ADTOOL rejected a shared-data export prologue.",
+      "note": "Parked at owner request while finishing the older originals. TOASTPRO is Flying Toasters Pro. Linking ADXPL300 and ADTOOL rejected a shared-data export prologue. Classic Flying Toasters remains unidentified.",
       "artifacts": [
         {
           "role": "primary",

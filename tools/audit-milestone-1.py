@@ -54,6 +54,10 @@ def audit(repository):
                 checked_paths += 1
                 if hashlib.sha256(data).hexdigest().upper() != artifact["sha256"]:
                     errors.append(f'Artifact hash changed: {relative_path}')
+                if artifact["role"] == "bitmap":
+                    if len(data) < 14 or data[:2] != b"BM" or struct.unpack_from("<I", data, 2)[0] != len(data):
+                        errors.append(f'Invalid bitmap header or file size: {relative_path}')
+                    continue
                 if len(data) < 64 or data[:2] != b"MZ":
                     errors.append(f'Not an MZ executable: {relative_path}')
                     continue
