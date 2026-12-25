@@ -38,6 +38,22 @@ public sealed class ImportFrameCaptureTests
     }
 
     [TestMethod]
+    public void AquaticLoadingImageMatchesOnlyTheInitializationTextOut()
+    {
+        var profile = new AquaticRealmProfile();
+        var point = profile.FrameCheckpoints.Single();
+        Assert.AreEqual(new NeAddress(2, 0x0CBA), point.ResumeAddress);
+        Assert.AreEqual(new NeImport("GDI", 33, null), point.Import);
+        var capture = new ImportFrameCapture([point], _ => Resume, 12);
+        var surface = new PixelSurface(2, 2);
+        capture.AfterImport("DRAWFRAME", Resume, point.Import, surface, null);
+        capture.AfterImport("INITIALIZE", Resume, DeletePen, surface, null);
+        Assert.AreEqual(0L, capture.TotalVisits);
+        capture.AfterImport("INITIALIZE", Resume, point.Import, surface, null);
+        Assert.AreEqual(1L, capture.TotalVisits);
+    }
+
+    [TestMethod]
     public void PerDrawBudgetResetsAndRemainsEnforcedWithoutASubscriber()
     {
         var capture = new ImportFrameCapture([Point], _ => Resume, 12);

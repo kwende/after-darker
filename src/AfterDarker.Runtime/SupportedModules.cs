@@ -6,6 +6,8 @@ namespace AfterDarker.Runtime;
 /// <summary>Verified artifact identities, not file names or a claim of general AD compatibility.</summary>
 public static class SupportedModules
 {
+    /// <summary>AD20 AQUA.AD, with the pinned AD_RSRC and WIN87EM guest libraries.</summary>
+    public const string AquaticRealmSha256 = "91C06F1A7F8283D5811F63E964CBF6BBC6B2BEFFC3BBCD897023CDDA94A34440";
     /// <summary>AD20 MOUNTAIN.AD, also found as Mountains.ad.</summary>
     public const string MountainsSha256 = "601D1799169530D319A625B40A18DFA7633B00E27518BB0B3DDDE02E1C44DC86";
     /// <summary>AD20 Penrose, original color tiles and the full drawing area.</summary>
@@ -78,6 +80,7 @@ public static class SupportedModules
         new("gravity", "Gravity", GravitySha256),
         new("penrose", "Penrose", PenroseSha256),
         new("mountains", "Mountains", MountainsSha256),
+        new("aquatic-realm", "Aquatic Realm", AquaticRealmSha256),
         new("puzzle", "Puzzle", PuzzleSha256),
         new("can-of-worms", "Can of Worms", CanOfWormsSha256),
         new("geobounce", "GeoBounce", GeoBounceSha256),
@@ -90,14 +93,29 @@ public static class SupportedModules
         Artifacts.FirstOrDefault(artifact => string.Equals(artifact.Sha256, sha256, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Identify a tested revision by bytes; a filename is never evidence of compatibility.</summary>
-    public static string Identify(ReadOnlySpan<byte> file) =>
-        FindByHash(Convert.ToHexString(SHA256.HashData(file)))?.DisplayName
+    public static string Identify(ReadOnlySpan<byte> file) => IdentifyArtifact(file).DisplayName;
+
+    internal static SupportedArtifact IdentifyArtifact(ReadOnlySpan<byte> file) =>
+        FindByHash(Convert.ToHexString(SHA256.HashData(file)))
         ?? throw new NotSupportedException($"This AD revision is not supported. Supported modules: {string.Join(", ", Artifacts.Select(artifact => artifact.DisplayName))}. File names alone do not identify a supported version.");
 
     /// <summary>Construct the selected profile and shared session without yet executing guest code.</summary>
     public static IAnimationSession Open(byte[] file, PlaybackOptions options, SessionTiming? timing = null,
-        DiagnosticOptions? diagnostics = null, TextWriter? output = null) => Identify(file) switch
+        DiagnosticOptions? diagnostics = null, TextWriter? output = null, IReadOnlyList<GuestLibrary>? libraries = null)
+    {
+        var identity = IdentifyArtifact(file);
+        string name = identity.DisplayName;
+        // Direct callers must meet exactly the same revision contract as discovery.
+        var supplied = libraries?.ToArray() ?? [];
+        foreach (var required in identity.RequiredLibraries)
+            if (!supplied.Any(lib => lib.Sha256 == required.Sha256))
+                throw new InvalidDataException($"{name} requires {required.FileName} with SHA-256 {required.Sha256}.");
+        if (supplied.Length != identity.RequiredLibraries.Count)
+            throw new InvalidDataException($"Unexpected guest library for {name}.");
+        return name switch
         {
+            "Aquatic Realm" => new AfterDarkSession<BitmapModuleState>(file, new AquaticRealmProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output, libraries: supplied),
             "Mondrian" => new MondrianSession(file, options.ForMondrian(), timing: timing, diagnostics: diagnostics, output: output),
             "Spiral Gyra" => new AfterDarkSession<SpiralGyraState>(file, new SpiralGyraProfile(), options,
                 timing: timing, diagnostics: diagnostics, output: output),
@@ -150,4 +168,5 @@ public static class SupportedModules
                 timing: timing, diagnostics: diagnostics, output: output),
             _ => throw new InvalidOperationException()
         };
+    }
 }

@@ -23,6 +23,9 @@
     <Compile Remove="Toolchain/**/*.cs" />
   </ItemGroup>
   <!-- Private inputs stay outside test output and are never copied/redistributed. -->
+  <ItemGroup Condition="'$(TestLocalLibraries)' != 'true'">
+    <Compile Remove="LocalLibraries/**/*.cs" />
+  </ItemGroup>
   <ItemGroup Condition="'$(TestLocalMondrian)' != 'true'">
     <Compile Remove="LocalModule/**/*.cs" />
   </ItemGroup>

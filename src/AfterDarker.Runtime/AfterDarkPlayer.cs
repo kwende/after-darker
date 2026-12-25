@@ -23,8 +23,8 @@ public sealed class AfterDarkPlayer : IAsyncDisposable
 
     private async Task<PlaybackResult> RunAsync(LocalAfterDarkArtifact artifact, PlaybackOptions options)
     {
-        byte[] bytes = await Task.Run(() => AfterDarkLibrary.ReadVerified(artifact), stop.Token).ConfigureAwait(false);
-        return await AfterDarkPlayback.RunAsync(bytes, options, Frames, stop.Token).ConfigureAwait(false);
+        var files = await Task.Run(() => AfterDarkLibrary.ReadForPlayback(artifact), stop.Token).ConfigureAwait(false);
+        return await AfterDarkPlayback.RunAsync(files, options, Frames, stop.Token).ConfigureAwait(false);
     }
 
     /// <summary>Idempotently request and await stop; execution failures remain observable to the caller.</summary>

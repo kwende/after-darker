@@ -12,13 +12,27 @@ public static class AfterDarkPlayback
     public static Task<PlaybackResult> RunAsync(byte[] file, PlaybackOptions options,
         LatestFrameMailbox frames, CancellationToken stop) => RunAsync(file, options, frames, stop, DiagnosticOptions.Recent);
 
+    /// <summary>Run verified original bytes together with their required guest libraries on one worker.</summary>
+    public static Task<PlaybackResult> RunAsync(AfterDarkFiles files, PlaybackOptions options,
+        LatestFrameMailbox frames, CancellationToken stop) =>
+        RunAsync(files.Module, options, frames, stop, DiagnosticOptions.Recent, libraries: files.Libraries);
+
     internal static Task<PlaybackResult> RunAsync(byte[] file, PlaybackOptions options,
         LatestFrameMailbox frames, CancellationToken stop, DiagnosticOptions diagnostics,
-        SessionTiming? timing = null) => Task.Run(async () =>
+        SessionTiming? timing = null, IReadOnlyList<GuestLibrary>? libraries = null) => Task.Run(async () =>
     {
         stop.ThrowIfCancellationRequested();
-        using var session = SupportedModules.Open(file, options, timing: timing ?? SessionTiming.Live(), diagnostics: diagnostics);
-        session.Initialize();
+        using var session = SupportedModules.Open(file, options, timing: timing ?? SessionTiming.Live(), diagnostics: diagnostics, libraries: libraries);
+        // Loading images are copied at a guest call boundary, before any DRAWFRAME.
+        // No delay is needed: the worker continues preparing the original sprites.
+        void ShowLoadingImage(ReadOnlySpan<byte> pixels, TimeSpan hold)
+        {
+            if (!stop.IsCancellationRequested)
+                frames.Publish(pixels, new(0, 0) { IsIntermediate = true });
+        }
+        session.IntermediateFrameReady += ShowLoadingImage;
+        try { session.Initialize(); }
+        finally { session.IntermediateFrameReady -= ShowLoadingImage; }
         session.Blank();
         byte[] previousFrame = new byte[session.PixelByteCount];
         byte[] currentFrame = new byte[session.PixelByteCount];

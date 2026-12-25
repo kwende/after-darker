@@ -5,7 +5,7 @@ namespace AfterDarker.Runtime;
 /// <param name="ChangedFrames">Lifetime image changes published by the worker.</param>
 public sealed record FrameInfo(long DrawCalls, long ChangedFrames)
 {
-    /// <summary>True when captured at a profile checkpoint inside an unfinished DRAWFRAME.</summary>
+    /// <summary>True when captured at a profile checkpoint during INITIALIZE or inside an unfinished DRAWFRAME.</summary>
     public bool IsIntermediate { get; init; }
 }
 

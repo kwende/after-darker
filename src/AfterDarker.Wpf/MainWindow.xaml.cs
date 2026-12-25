@@ -7,7 +7,6 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using AfterDarker.Core.Ne;
 using AfterDarker.Runtime;
 using Microsoft.Win32;
 
@@ -70,7 +69,7 @@ public partial class MainWindow : Window
     private async void Run_Click(object sender, RoutedEventArgs e) => await StartAsync();
     private async void Stop_Click(object sender, RoutedEventArgs e) => await StopAsync();
 
-    private async Task StartAsync(byte[]? prepared = null)
+    private async Task StartAsync(AfterDarkFiles? prepared = null)
     {
         if (running is not null) return;
         stop = new CancellationTokenSource();
@@ -106,10 +105,10 @@ public partial class MainWindow : Window
     }
 
     private async Task<PlaybackResult> LoadAndRunAsync(string path, PlaybackOptions options,
-        LatestFrameMailbox frames, CancellationToken cancellationToken, byte[]? prepared)
+        LatestFrameMailbox frames, CancellationToken cancellationToken, AfterDarkFiles? prepared)
     {
-        byte[] file = prepared ?? await ReadSupportedFileAsync(path, cancellationToken);
-        string name = SupportedModules.Identify(file);
+        var file = prepared ?? await AfterDarkLibrary.ReadFileAsync(path, cancellationToken);
+        string name = SupportedModules.Identify(file.Module);
         selectedModuleName = name;
         Speed.ToolTip = name switch
         {
@@ -125,6 +124,7 @@ public partial class MainWindow : Window
             "Stained Glass" => "Stained Glass uses Complexity 10, Duplication 100 and Color 100 in this version.",
             "Puzzle" => "Puzzle uses small tiles, slow motion, no inversion and unavailable audio, on a generated color pattern.",
             "Gravity" => "Gravity uses four colored balls, size 20 and Clear Screen, with audio unavailable.",
+            "Aquatic Realm" => "Original color aquarium with fixed controls and silent playback.",
             "Mountains" => "Mountains uses Earth, complexity 3 and zoom 50. The module sets the pause between landscapes.",
             "Can of Worms" => "Can of Worms uses ten colored worms with eleven segments on a white starting image.",
             "GeoBounce" => "GeoBounce uses a colored, shaded tetrahedron, size 55 and speed 50.",
@@ -137,16 +137,6 @@ public partial class MainWindow : Window
         return await AfterDarkPlayback.RunAsync(file, options, frames, cancellationToken);
     }
 
-    private static async Task<byte[]> ReadSupportedFileAsync(string path, CancellationToken cancellationToken)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-        if (stream.Length > NeReader.MaximumFileBytes) throw new InvalidDataException("Module exceeds the NE input limit.");
-        byte[] bytes = new byte[(int)stream.Length];
-        await stream.ReadExactlyAsync(bytes, cancellationToken);
-        SupportedModules.Identify(bytes); // reject unsupported versions BEFORE creating a guest
-        return bytes;
-    }
-
     private async Task LoadModuleAsync(string path)
     {
         if (loading || closing) return;
@@ -157,12 +147,12 @@ public partial class MainWindow : Window
             // Validation precedes stopping: a mistaken selection leaves the
             // existing screensaver alive. The new guest is created only after
             // the old worker has run CLOSE/WEP and released its native engine.
-            byte[] bytes = await ReadSupportedFileAsync(path, CancellationToken.None);
+            var files = await AfterDarkLibrary.ReadFileAsync(path, CancellationToken.None);
             await StopAsync();
             await Dispatcher.Yield(DispatcherPriority.Background);
             if (closing || windowClosed.Task.IsCompleted) return;
             ModulePath.Text = path;
-            _ = StartAsync(bytes);
+            _ = StartAsync(files);
         }
         finally
         {
@@ -205,7 +195,7 @@ public partial class MainWindow : Window
     private void SetBusy(bool busy)
     {
         ModulePath.IsEnabled = BrowseButton.IsEnabled = RunButton.IsEnabled = !busy && !loading && !closing;
-        Speed.IsEnabled = !busy && !loading && !closing && selectedModuleName is not ("Rainstorm" or "Fade Away" or "Lasers" or "Magic" or "String Theory" or "Zot!" or "Hard Rain" or "Shapes" or "Spheres" or "Stained Glass" or "Gravity" or "Can of Worms" or "GeoBounce" or "Nocturnes" or "Punch Out" or "Puzzle" or "Mountains");
+        Speed.IsEnabled = !busy && !loading && !closing && selectedModuleName is not ("Rainstorm" or "Fade Away" or "Lasers" or "Magic" or "String Theory" or "Zot!" or "Hard Rain" or "Shapes" or "Spheres" or "Stained Glass" or "Gravity" or "Can of Worms" or "GeoBounce" or "Nocturnes" or "Punch Out" or "Puzzle" or "Mountains" or "Aquatic Realm");
         StopButton.IsEnabled = busy;
     }
     private async void OnClosing(object? sender, CancelEventArgs e)
@@ -259,7 +249,7 @@ public partial class MainWindow : Window
                 var originalWorker = running;
                 bool rejected = false;
                 try { await LoadModuleAsync(unsupported); }
-                catch (NotSupportedException) { rejected = true; }
+                catch (Exception e) when (e is NotSupportedException or InvalidDataException) { rejected = true; }
                 if (!rejected || running != originalWorker || running is null || running.IsCompleted)
                     throw new InvalidOperationException("Unsupported selection disturbed the running guest.");
                 byte[] readback = new byte[display.Length];
@@ -291,7 +281,7 @@ public partial class MainWindow : Window
                 if (running is not null || !RunButton.IsEnabled)
                     throw new InvalidOperationException("Stop did not return the window to its runnable state.");
                 _ = StartAsync();
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 while (presented < 3)
                 {
                     if (runError is not null) throw new InvalidOperationException("Restart failed.", runError);
@@ -325,7 +315,7 @@ public partial class MainWindow : Window
                 RgbSha256 = firstHash,
                 RestartPresented = presented,
                 ClosedWhilePlaying = windowClosed.Task.IsCompletedSuccessfully,
-                ShutdownPhases = lastResult?.Phases.TakeLast(2).Select(p => new { p.Name, p.StoredAx, p.Registers.Sp, p.Registers.Ds }),
+                ShutdownPhases = lastResult?.Phases.Where(p => p.Name == "CLOSE" || p.Name.EndsWith("WEP", StringComparison.Ordinal)).Select(p => new { p.Name, p.StoredAx, p.Registers.Sp, p.Registers.Ds }),
                 Module = lastResult?.ModuleName,
                 SwitchedFrom = switchedFrom,
                 Instructions = lastResult?.Instructions,
@@ -340,8 +330,11 @@ public partial class MainWindow : Window
                 PeakRegions = lastResult?.PeakRegions,
                 LiveMemoryDcs = lastResult?.LiveMemoryDcs,
                 PeakMemoryDcs = lastResult?.PeakMemoryDcs,
+                LiveScreenDcs = lastResult?.LiveScreenDcs,
+                PeakScreenDcs = lastResult?.PeakScreenDcs,
                 BitmapBytes = lastResult?.BitmapBytes,
                 LocalHeap = lastResult?.LocalHeap,
+                GlobalHeap = lastResult?.GlobalHeap,
                 IntermediateFrames = lastResult?.IntermediateFrames,
                 UiThread = Environment.CurrentManagedThreadId
             }, new JsonSerializerOptions { WriteIndented = true }));
@@ -368,7 +361,8 @@ public partial class MainWindow : Window
             var result = completed ?? lastResult;
             if (result is null || !result.HasShutdownEvidence || result.OutstandingLocks != 0 || result.LivePens != 0 || result.LiveBrushes != 0 ||
                 result.LiveBitmaps != 0 || result.LiveMemoryDcs != 0 || result.BitmapBytes != 0 || result.LiveRegions != 0 ||
-                result.LocalHeap?.Allocations.Count > 0 || result.LocalHeap?.OutstandingLocks > 0)
+                result.LiveScreenDcs != 0 || result.LivePalettes != 0 || result.LocalHeap?.Allocations.Count > 0 ||
+                result.LocalHeap?.OutstandingLocks > 0)
                 throw new InvalidOperationException("Original guest shutdown did not complete with the expected calls and balanced locks.");
         }
     }

@@ -12,7 +12,7 @@ public interface IAnimationSession : IDisposable
     string ModuleName { get; }
     /// <summary>Required size of a tightly packed RGB snapshot buffer.</summary>
     int PixelByteCount { get; }
-    /// <summary>Optional images inside a guest draw call. Consume synchronously; never call back into the session.</summary>
+    /// <summary>Optional images during initialization or inside a guest draw call. Consume synchronously; never call back into the session.</summary>
     event IntermediateFrameHandler? IntermediateFrameReady;
     /// <summary>Run the profile startup sequence through INITIALIZE once.</summary>
     void Initialize();

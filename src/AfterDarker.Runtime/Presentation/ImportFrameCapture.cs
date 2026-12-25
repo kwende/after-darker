@@ -35,10 +35,11 @@ public sealed class ImportFrameCapture
     public void AfterImport(string phase, FarPointer16 resumedAt, NeImport import,
         PixelSurface surface, IntermediateFrameHandler? present)
     {
-        if (phase != "DRAWFRAME" || !checkpoints.TryGetValue(resumedAt, out var checkpoint) || checkpoint.Import != import)
+        if (!checkpoints.TryGetValue(resumedAt, out var checkpoint) || checkpoint.Import != import ||
+            phase != (checkpoint.DuringInitialization ? "INITIALIZE" : "DRAWFRAME"))
             return;
         if (++visitsThisDraw > MaximumCheckpointsPerDraw)
-            throw new InvalidOperationException("Intermediate presentation budget exhausted during DRAWFRAME.");
+            throw new InvalidOperationException($"Intermediate presentation budget exhausted during {phase}.");
         if (TotalVisits < long.MaxValue) TotalVisits++;
         if (present is null) return;
         surface.CopyRgbTo(pixels);

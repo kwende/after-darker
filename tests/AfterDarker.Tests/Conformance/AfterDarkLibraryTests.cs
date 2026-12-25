@@ -16,6 +16,21 @@ public sealed class AfterDarkLibraryTests
     }
 
     [TestMethod]
+    public void AquaticRealmRequiresBothKnownHelpersAndAConstrainedSurface()
+    {
+        var profile = new AquaticRealmProfile();
+        var identity = SupportedModules.FindByHash(profile.Sha256)!;
+        Assert.AreEqual("aquatic-realm", identity.Id);
+        CollectionAssert.AreEquivalent(new[] { GuestLibrary.AfterDarkResourcesSha256, GuestLibrary.Win87EmSha256 },
+            identity.RequiredLibraries.Select(lib => lib.Sha256).ToArray());
+        Assert.IsTrue(SupportedModules.Artifacts.Where(a => a != identity).All(a => a.RequiredLibraries.Count == 0));
+        profile.ValidateOptions(new(320, 240));
+        profile.ValidateOptions(new(800, 600));
+        Assert.Throws<ArgumentOutOfRangeException>(() => profile.ValidateOptions(new(319, 240)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => profile.ValidateOptions(new(640, 601)));
+    }
+
+    [TestMethod]
     public async Task MissingFolderLeavesNativeCollectionUsable()
     {
         var result = await AfterDarkLibrary.DiscoverAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString()));
