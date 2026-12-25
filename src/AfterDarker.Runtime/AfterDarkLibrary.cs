@@ -5,11 +5,15 @@ namespace AfterDarker.Runtime;
 /// <summary>A supported original and its user-owned location. No file bytes are retained by discovery.</summary>
 public sealed record LocalAfterDarkArtifact(SupportedArtifact Identity, string Path)
 {
-    internal IReadOnlyDictionary<string, string> LibraryPaths { get; init; } = new Dictionary<string, string>();
+    internal IReadOnlyDictionary<string, string> CompanionPaths { get; init; } = new Dictionary<string, string>();
 }
 
 /// <summary>Private guest inputs prepared off the UI thread. No native library is loaded into the host.</summary>
-public sealed record AfterDarkFiles(byte[] Module, IReadOnlyList<GuestLibrary> Libraries);
+public sealed record AfterDarkFiles(byte[] Module, IReadOnlyList<GuestLibrary> Libraries)
+{
+    /// <summary>The optional external map, separate from both executables and embedded resources.</summary>
+    public byte[]? Bitmap { get; init; }
+}
 
 /// <summary>Discovery results, including readable reasons for skipped inputs. Scanning never runs guest code.</summary>
 public sealed record AfterDarkDiscovery(IReadOnlyList<LocalAfterDarkArtifact> Artifacts, IReadOnlyList<string> Diagnostics);
@@ -25,8 +29,8 @@ public static class AfterDarkLibrary
     {
         var artifacts = new List<LocalAfterDarkArtifact>();
         var candidates = new List<LocalAfterDarkArtifact>();
-        var requirements = SupportedModules.Artifacts.SelectMany(item => item.RequiredLibraries).Distinct().ToArray();
-        var libraryPaths = new Dictionary<string, string>();
+        var requirements = SupportedModules.Artifacts.SelectMany(item => item.RequiredFiles).Distinct().ToArray();
+        var companionPaths = new Dictionary<string, string>();
         var diagnostics = new List<string>();
         var hashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
@@ -52,8 +56,8 @@ public static class AfterDarkLibrary
                     if (helper)
                     {
                         if (requirements.Any(r => r.Sha256 == hash && filename.Equals(r.FileName, StringComparison.OrdinalIgnoreCase)))
-                            libraryPaths.TryAdd(hash, Path.GetFullPath(path));
-                        else diagnostics.Add($"Unsupported guest library revision: {path}");
+                            companionPaths.TryAdd(hash, Path.GetFullPath(path));
+                        else diagnostics.Add($"Unsupported companion file revision: {path}");
                         continue;
                     }
                     var identity = SupportedModules.FindByHash(hash);
@@ -69,9 +73,9 @@ public static class AfterDarkLibrary
         // Resolve after walking the tree. A helper can appear after its client or in a sibling folder.
         foreach (var candidate in candidates)
         {
-            var missing = candidate.Identity.RequiredLibraries.Where(r => !libraryPaths.ContainsKey(r.Sha256)).ToArray();
+            var missing = candidate.Identity.RequiredFiles.Where(r => !companionPaths.ContainsKey(r.Sha256)).ToArray();
             if (missing.Length == 0)
-                artifacts.Add(candidate with { LibraryPaths = libraryPaths });
+                artifacts.Add(candidate with { CompanionPaths = companionPaths });
             else
                 diagnostics.Add($"Skipped {candidate.Identity.DisplayName}. Missing verified " +
                     string.Join(", ", missing.Select(r => r.FileName)) + ".");
@@ -90,12 +94,24 @@ public static class AfterDarkLibrary
 
     /// <summary>Revalidate the module and all of its selected libraries immediately before playback.</summary>
     public static AfterDarkFiles ReadForPlayback(LocalAfterDarkArtifact artifact) =>
-        new(ReadVerified(artifact), ReadLibraries(artifact));
+        ReadCompanions(artifact, ReadVerified(artifact));
+
+    private static AfterDarkFiles ReadCompanions(LocalAfterDarkArtifact artifact, byte[] module)
+    {
+        var files = new AfterDarkFiles(module, ReadLibraries(artifact));
+        if (artifact.Identity.RequiredBitmap is not { } bitmap) return files;
+        if (!artifact.CompanionPaths.TryGetValue(bitmap.Sha256, out string? path))
+            throw new InvalidDataException($"Missing {bitmap.FileName}. Rescan the collection.");
+        byte[] bytes = ReadBounded(path);
+        if (Convert.ToHexString(SHA256.HashData(bytes)) != bitmap.Sha256)
+            throw new InvalidDataException($"The discovered {bitmap.FileName} file has changed. Rescan the collection.");
+        return files with { Bitmap = bytes };
+    }
 
     private static GuestLibrary[] ReadLibraries(LocalAfterDarkArtifact artifact) =>
         artifact.Identity.RequiredLibraries.Select(required =>
         {
-            if (!artifact.LibraryPaths.TryGetValue(required.Sha256, out string? path))
+            if (!artifact.CompanionPaths.TryGetValue(required.Sha256, out string? path))
                 throw new InvalidDataException($"Missing {required.FileName} for {artifact.Identity.DisplayName}. Rescan the collection.");
             return new GuestLibrary(required.Name, required.Sha256, ReadBounded(path));
         }).ToArray();
@@ -106,7 +122,7 @@ public static class AfterDarkLibrary
         string fullPath = Path.GetFullPath(path);
         byte[] bytes = await Task.Run(() => ReadBounded(fullPath), stop).ConfigureAwait(false);
         var identity = SupportedModules.IdentifyArtifact(bytes);
-        if (identity.RequiredLibraries.Count == 0) return new(bytes, []);
+        if (!identity.RequiredFiles.Any()) return new(bytes, []);
 
         // An imported collection has AFTERDRK/AD20 and WINDOWS under a common root.
         // A flat collection can keep the DLLs beside the saver. Never use the host DLL search path.
@@ -117,8 +133,8 @@ public static class AfterDarkLibrary
         var discovered = await DiscoverAsync(folder.FullName, stop).ConfigureAwait(false);
         var match = discovered.Artifacts.FirstOrDefault(item => item.Identity == identity)
             ?? throw new InvalidDataException($"{identity.DisplayName} needs verified copies of " +
-                string.Join(", ", identity.RequiredLibraries.Select(r => r.FileName)) + " in the collection.");
-        return new(bytes, await Task.Run(() => ReadLibraries(match), stop).ConfigureAwait(false));
+                string.Join(", ", identity.RequiredFiles.Select(r => r.FileName)) + " in the collection.");
+        return await Task.Run(() => ReadCompanions(match, bytes), stop).ConfigureAwait(false);
     }
 
     private static byte[] ReadBounded(string path)

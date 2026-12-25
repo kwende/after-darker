@@ -22,6 +22,8 @@ public sealed record PlaybackResult(string ModuleName, IReadOnlyList<PlaybackPha
 {
     /// <summary>DLLs export WEP. The embedded Starry Night dispatcher has CLOSE only.</summary>
     public bool RequiresWep { get; init; } = true;
+    /// <summary>Earlier guests closed for RESTART_ME. Resource and phase snapshots describe the final guest.</summary>
+    public long CompletedRestarts { get; init; }
 
     /// <summary>Guest library names in startup order. Their WEP calls must follow the root's in reverse.</summary>
     public IReadOnlyList<string> GuestLibraries { get; init; } = [];

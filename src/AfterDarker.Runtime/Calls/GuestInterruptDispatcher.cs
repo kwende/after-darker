@@ -13,6 +13,11 @@ namespace AfterDarker.Runtime;
 internal sealed class GuestInterruptDispatcher(SegmentedGuest guest, SessionTiming timing, TextWriter output)
 {
     private readonly BiosClock biosClock = new();
+    private DateTime dosTime = timing.CivilTime;
+
+    /// <summary>Latch one DOS date/time pair per draw so midnight cannot split two INT 21h reads.</summary>
+    public void BeginFrame() => dosTime = timing.CurrentLocalTime;
+
     // DOS 4.0 GETSET.ASM, $GET_INTERRUPT_VECTOR / $SET_INTERRUPT_VECTOR.
     // WIN87EM saves and replaces vectors on startup. Only model storage in
     // this guest. No host vectors, hardware IRQs or calls into guest handlers.
@@ -47,7 +52,7 @@ internal sealed class GuestInterruptDispatcher(SegmentedGuest guest, SessionTimi
                 guest.Set(X86.UC_X86_REG_CX, DosVersion.UserLow);
                 break;
             case (DosClock.InterruptNumber, DosClock.GetDate or DosClock.GetTime):
-                var reply = DosClock.Respond(service, ax, timing.CivilTime);
+                var reply = DosClock.Respond(service, ax, dosTime);
                 guest.Set(X86.UC_X86_REG_AX, reply.Ax);
                 guest.Set(X86.UC_X86_REG_CX, reply.Cx);
                 guest.Set(X86.UC_X86_REG_DX, reply.Dx);

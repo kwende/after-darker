@@ -169,6 +169,39 @@ public sealed class DosInterruptTests
     }
 
     [TestMethod]
+    public void DosDateAndTimeShareOneSnapshotUntilTheNextDraw()
+    {
+        var time = new ManualTimeProvider { UtcNow = new DateTimeOffset(1993, 12, 31, 23, 59, 58, TimeSpan.Zero) };
+        var timing = SessionTiming.Live(time);
+        using var guest = new SegmentedGuest();
+        guest.Map(8, 0x10000, [0xB4, 0x2A, 0xCD, 0x21, 0xB4, 0x2C, 0xCD, 0x21, 0x90], true);
+        guest.Install(16);
+        var dispatcher = new GuestInterruptDispatcher(guest, timing, TextWriter.Null);
+        guest.DispatchInterrupt = dispatcher.Dispatch;
+        (int Cx, int Dx) Read(ushort ip)
+        {
+            var result = guest.RunUntil("DOS clock", new(8, ip), new(8, (ushort)(ip + 4)));
+            return (result.Cx, result.Dx);
+        }
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.AreEqual((0x173B, 0x3A00), Read(4)); // Startup remains at 23:59:58.
+        dispatcher.BeginFrame();
+        Assert.AreEqual((1993, 0x0C1F), Read(0));
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.AreEqual((0x173B, 0x3B00), Read(4)); // Midnight happened between reads.
+        dispatcher.BeginFrame();
+        Assert.AreEqual((1994, 0x0101), Read(0));
+        Assert.AreEqual((0, 0), Read(4));
+        time.UtcNow += TimeSpan.FromHours(1); // A wall-clock correction leaves the tick counter alone.
+        dispatcher.BeginFrame();
+        Assert.AreEqual((0x0100, 0), Read(4));
+        Assert.AreEqual(2000u, timing.Clock.GetTickCount());
+        var deterministic = SessionTiming.Deterministic();
+        Assert.AreEqual(deterministic.CivilTime, deterministic.CurrentLocalTime);
+    }
+
+    [TestMethod]
     public void BiosTimeAdvancesWithElapsedTimeAndClearsMidnightAfterOneRead()
     {
         var time = new ManualTimeProvider { UtcNow = new DateTimeOffset(1993, 6, 16, 0, 0, 0, TimeSpan.Zero).AddTicks(-1) };

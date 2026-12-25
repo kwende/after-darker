@@ -20,6 +20,8 @@ public interface IAnimationSession : IDisposable
     void Blank();
     /// <summary>Execute one bounded DRAWFRAME invocation, preserving guest state between calls.</summary>
     void DrawFrame();
+    /// <summary>After DRAWFRAME, shut down and dispose this guest before opening its replacement.</summary>
+    bool RestartRequested => false;
     /// <summary>Copy completed RGB pixels to caller-owned storage; no guest memory is exposed.</summary>
     void CopyPixelsTo(Span<byte> destination);
     /// <summary>Execute CLOSE and any required WEP from a healthy call boundary; do not call after a guest fault.</summary>

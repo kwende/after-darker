@@ -2,16 +2,20 @@ using AfterDarker.Core.Win16;
 
 namespace AfterDarker.Runtime;
 
-/// <summary>Each session owns its clock. Civil time is captured once so startup's date/time/date agrees.</summary>
+/// <summary>Each session owns its clock. The startup civil-time snapshot keeps date/time/date consistent.</summary>
 public sealed record SessionTiming(IWin16Clock Clock, DateTime CivilTime)
 {
-    private TimeProvider? BiosTimeSource { get; init; }
+    private TimeProvider? TimeSource { get; init; }
+
+    // Live DOS clocks display local wall time, including corrections and daylight-saving changes.
+    // Deterministic sessions have no time source and retain the supplied snapshot.
+    internal DateTime CurrentLocalTime => TimeSource?.GetLocalNow().DateTime ?? CivilTime;
     private long StartTimestamp { get; init; }
 
     // DOS startup keeps its date/time/date snapshot. BIOS reads in a live
     // session advance independently of requests to Win16 GetTickCount.
-    internal DateTime BiosTime => BiosTimeSource is null
-        ? CivilTime : CivilTime + BiosTimeSource.GetElapsedTime(StartTimestamp);
+    internal DateTime BiosTime => TimeSource is null
+        ? CivilTime : CivilTime + TimeSource.GetElapsedTime(StartTimestamp);
 
     public static SessionTiming Deterministic() => new(new SteppingWin16Clock(), MondrianSession.CivilTime);
     public static SessionTiming Live(TimeProvider? time = null)
@@ -19,7 +23,7 @@ public sealed record SessionTiming(IWin16Clock Clock, DateTime CivilTime)
         time ??= TimeProvider.System;
         return new(new ElapsedWin16Clock(time), time.GetLocalNow().DateTime)
         {
-            BiosTimeSource = time,
+            TimeSource = time,
             StartTimestamp = time.GetTimestamp()
         };
     }

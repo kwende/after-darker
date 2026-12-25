@@ -124,6 +124,9 @@ public partial class MainWindow : Window
             "Stained Glass" => "Stained Glass uses Complexity 10, Duplication 100 and Color 100 in this version.",
             "Puzzle" => "Puzzle uses small tiles, slow motion, no inversion and unavailable audio, on a generated color pattern.",
             "Gravity" => "Gravity uses four colored balls, size 20 and Clear Screen, with audio unavailable.",
+            "Marbles" => "Original marbles and bumpers with fixed controls and silent playback.",
+            "Globe" => "Original Earth bitmap with fixed rotation and movement.",
+            "Clocks" => "Original mantel clock displaying local time. Sound is disabled.",
             "Aquatic Realm" => "Original color aquarium with fixed controls and silent playback.",
             "Mountains" => "Mountains uses Earth, complexity 3 and zoom 50. The module sets the pause between landscapes.",
             "Can of Worms" => "Can of Worms uses ten colored worms with eleven segments on a white starting image.",
@@ -195,7 +198,7 @@ public partial class MainWindow : Window
     private void SetBusy(bool busy)
     {
         ModulePath.IsEnabled = BrowseButton.IsEnabled = RunButton.IsEnabled = !busy && !loading && !closing;
-        Speed.IsEnabled = !busy && !loading && !closing && selectedModuleName is not ("Rainstorm" or "Fade Away" or "Lasers" or "Magic" or "String Theory" or "Zot!" or "Hard Rain" or "Shapes" or "Spheres" or "Stained Glass" or "Gravity" or "Can of Worms" or "GeoBounce" or "Nocturnes" or "Punch Out" or "Puzzle" or "Mountains" or "Aquatic Realm");
+        Speed.IsEnabled = !busy && !loading && !closing && selectedModuleName is not ("Rainstorm" or "Fade Away" or "Lasers" or "Magic" or "String Theory" or "Zot!" or "Hard Rain" or "Shapes" or "Spheres" or "Stained Glass" or "Gravity" or "Can of Worms" or "GeoBounce" or "Nocturnes" or "Punch Out" or "Puzzle" or "Mountains" or "Aquatic Realm" or "Clocks" or "Globe" or "Marbles");
         StopButton.IsEnabled = busy;
     }
     private async void OnClosing(object? sender, CancelEventArgs e)

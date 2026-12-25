@@ -10,20 +10,31 @@ public sealed class AfterDarkLibraryTests
     {
         var catalog = SupportedModules.Artifacts;
         Assert.IsTrue(catalog.Count > 0);
+        CollectionAssert.AreEquivalent(new[] { "aquatic-realm", "clocks", "globe", "marbles" },
+            catalog.Where(a => a.RequiredLibraries.Count > 0).Select(a => a.Id).ToArray());
         Assert.AreEqual(catalog.Count, catalog.Select(item => item.Id).Distinct().Count());
         Assert.AreEqual(catalog.Count, catalog.Select(item => item.Sha256).Distinct().Count());
         foreach (var item in catalog) Assert.AreEqual(item, SupportedModules.FindByHash(item.Sha256.ToLowerInvariant()));
     }
 
     [TestMethod]
-    public void AquaticRealmRequiresBothKnownHelpersAndAConstrainedSurface()
+    [DataRow("aquatic-realm")]
+    [DataRow("clocks")]
+    [DataRow("marbles")]
+    public void ResourceLibraryClientsRequireBothKnownHelpersAndAConstrainedSurface(string id)
     {
-        var profile = new AquaticRealmProfile();
+        BitmapModuleProfile profile = id switch
+        {
+            "aquatic-realm" => new AquaticRealmProfile(),
+            "clocks" => new ClocksProfile(),
+            "marbles" => new MarblesProfile(),
+            _ => throw new ArgumentOutOfRangeException(nameof(id))
+        };
         var identity = SupportedModules.FindByHash(profile.Sha256)!;
-        Assert.AreEqual("aquatic-realm", identity.Id);
+        Assert.AreEqual(id, identity.Id);
         CollectionAssert.AreEquivalent(new[] { GuestLibrary.AfterDarkResourcesSha256, GuestLibrary.Win87EmSha256 },
             identity.RequiredLibraries.Select(lib => lib.Sha256).ToArray());
-        Assert.IsTrue(SupportedModules.Artifacts.Where(a => a != identity).All(a => a.RequiredLibraries.Count == 0));
+        Assert.AreEqual(profile.Name, identity.DisplayName);
         profile.ValidateOptions(new(320, 240));
         profile.ValidateOptions(new(800, 600));
         Assert.Throws<ArgumentOutOfRangeException>(() => profile.ValidateOptions(new(319, 240)));

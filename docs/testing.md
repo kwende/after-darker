@@ -8,6 +8,23 @@ Private tests for [Wrap Around, Rose, Down the Drain, Warp and Starry Night](res
 use `TestLocalFive=true` with the collection root in `AFTER_DARKER_MODULE_DIRECTORY`.
 Public tests exercise the new ABI, loader and raster behavior without original files.
 
+[Clocks](research/clocks.md) uses `TestLocalLibraries=true` with `AFTER_DARKER_WIN98`
+set to the private collection. Its tests check original hand coordinates across
+minute boundaries and midnight independently of whole-frame changes.
+[Globe](research/globe.md#verification) uses the same switch and collection.
+Its tests check map discovery, guest reads, shutdown and a complete turn,
+using each blit destination to isolate the rotating globe from its motion.
+[Vertigo](research/vertigo.md#verification) uses this switch to check that
+a palette update by itself recolors existing pixels. Its 640×480 test
+continues for 11,000 draws to include the late Rectangle path.
+[Marbles](research/marbles.md#diagnostic-playback) uses the same switch
+and collection. Filter on `MarblesTests` to check the nine DOS requests,
+the first ten draws and shutdown at 320×240, 640×480 and 800×600.
+The 640×480 full-board test also checks the original `RESTART_ME` return.
+[Worker tests](../tests/AfterDarker.Tests/Unit/AfterDarkRestartTests.cs)
+check replacement order, cancellation during cleanup and the loop guard
+without requiring original files.
+
 ## Run the suite
 
 Use the same Windows x64/.NET 10/Visual Studio C++ build prerequisites as the

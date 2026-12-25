@@ -66,6 +66,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
     private readonly ModuleProfile<TState> profile;
     private readonly NeLoadPlan plan;
     private readonly PreparedNeSegment automaticDataSegment;
+    private LocalAllocationSnapshot? releasedAtUnload;
     private readonly ushort libraryDataSelector;
     private const ushort SelectedCaller = 0x700, SelectedResult = 0x2C, ModuleSelectedMessage = 5;
     private readonly ushort selectedEnd;
@@ -81,6 +82,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
     private readonly Win16Api services;
     private readonly Win16ImportGateway importGateway;
     private readonly SessionTiming timing;
+    private readonly GuestInterruptDispatcher interrupts;
     private readonly PixelSurface? surface;
     private readonly Win16Drawing? drawing;
     private readonly ImportFrameCapture? intermediateFrames;
@@ -148,8 +150,13 @@ public partial class AfterDarkSession<TState> : IAnimationSession
         /// <summary>Execution failed; only inspection-free disposal is safe.</summary>
         Faulted,
         /// <summary>The native engine has been released.</summary>
-        Disposed
+        Disposed,
+        /// <summary>Original requested a new board. Only orderly shutdown or disposal can follow.</summary>
+        RestartRequested
     }
+
+    /// <inheritdoc/>
+    public bool RestartRequested => State == SessionState.RestartRequested;
     /// <summary>Current lifecycle gate, checked before every operation.</summary>
     public SessionState State { get; private set; } = SessionState.Loaded;
 
@@ -202,7 +209,11 @@ public partial class AfterDarkSession<TState> : IAnimationSession
         output.WriteLine($"1. PREPARE {hash}: {plan.Segments.Count} segments; {plan.Patches.Count} patches; startup {startup}; MODULE {module}");
 
         guest = new SegmentedGuest(output, trace, instructionLimit ?? profile.InstructionLimit,
-            this.diagnostics, profile.NativeSliceTimeout);
+            this.diagnostics, profile.NativeSliceTimeout)
+        {
+            DataSlotLimit = profile.DataSlotLimit,
+            ReuseSmallBlockPages = profile.ReuseSmallBlockPages
+        };
         try
         {
             MapLibrarySegments();
@@ -249,7 +260,8 @@ public partial class AfterDarkSession<TState> : IAnimationSession
             var stack = new Win16Stack(guest, Stack, EmptyStack);
             importGateway = new Win16ImportGateway(guest, importBindings, services, stack);
             guest.DispatchGateway = DispatchHostCall;
-            guest.DispatchInterrupt = new GuestInterruptDispatcher(guest, this.timing, output).Dispatch;
+            interrupts = new GuestInterruptDispatcher(guest, this.timing, output);
+            guest.DispatchInterrupt = interrupts.Dispatch;
 
         }
         catch
@@ -345,7 +357,8 @@ public partial class AfterDarkSession<TState> : IAnimationSession
         {
             WindowsFlags = windowsFlags,
             Drawing = drawing,
-            ModuleResources = moduleResources
+            ModuleResources = moduleResources,
+            InputFile = profile.InputFile
         };
         var api = new Win16Api(apiState);
         api.State.Blocks.Register(AfterDarkHostContract.SystemHandle, new(HostData, SystemOffset), records.System.Length);
@@ -416,6 +429,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
     {
         RequireDrawing();
         RequireState(SessionState.Ready);
+        interrupts.BeginFrame();
         intermediateFrames?.BeginDraw();
         return RunDrawingPhase("DRAWFRAME", DrawCaller, drawEnd);
     }
@@ -428,7 +442,7 @@ public partial class AfterDarkSession<TState> : IAnimationSession
     public void Shutdown()
     {
         if (State == SessionState.Closed) return;
-        RequireState(SessionState.Ready);
+        RequireState(SessionState.Ready, SessionState.RestartRequested);
         try
         {
             RunPhase("CLOSE", CloseCaller, closeEnd, CloseResult, HostData, profile.CloseServiceExitLimit);
@@ -437,8 +451,10 @@ public partial class AfterDarkSession<TState> : IAnimationSession
                 PhaseResult wep = RunPhase("WEP", WepCaller, wepEnd, WepResult, HostData);
                 if (wep.StoredAx != 1) throw new InvalidOperationException("Module WEP did not return success.");
                 ReleaseModuleBlocks(plan);
+                ReleaseFinalLocalBuffer();
             }
             StopDependencies();
+            if (services.State.HasOpenFile) throw new InvalidOperationException("Module shutdown leaked an input file.");
             if (services.LoadedResourceCount != 0) throw new InvalidOperationException("Module shutdown leaked raw resources.");
             if (LivePenCount != 0) throw new InvalidOperationException("Module shutdown leaked guest pens.");
             if (LiveBrushCount != 0) throw new InvalidOperationException("Module shutdown leaked guest brushes.");
@@ -508,18 +524,24 @@ public partial class AfterDarkSession<TState> : IAnimationSession
             new(diagnostics.HistoryCapacity, calls.TotalCount, phases.TotalCount, guest.InterruptCount,
                 new ReadOnlyDictionary<string, long>(new Dictionary<string, long>(importCalls))))
         {
-            LocalHeap = services.State.LocalHeap?.Snapshot(),
+            LocalHeap = services.State.LocalHeap is { } local
+                ? local.Snapshot() with { ReleasedAtUnload = releasedAtUnload } : null,
             GlobalHeap = services.State.Blocks.HeapSnapshot()
         };
     }
 
-    /// <summary>Execute BLANK or DRAWFRAME and transition to Ready, or Faulted on failure.</summary>
+    /// <summary>Execute BLANK or DRAWFRAME and distinguish a completed drawing call from a restart request.</summary>
     private PhaseResult RunDrawingPhase(string name, ushort begin, ushort end)
     {
         try
         {
             PhaseResult result = RunPhase(name, begin, end, DrawingResult, HostData);
             if (name == "BLANK") profile.ValidateBlankResult(result.StoredAx);
+            else if (result.StoredAx == 3 && profile.SupportsRestart) // MODULE.H RESTART_ME
+            {
+                State = SessionState.RestartRequested;
+                return result;
+            }
             else if (result.StoredAx != 0) throw new NotSupportedException($"{ModuleName} DRAWFRAME returned unsupported code {result.StoredAx}.");
             State = SessionState.Ready;
             return result;

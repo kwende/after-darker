@@ -6,6 +6,14 @@ namespace AfterDarker.Runtime;
 /// <summary>Verified artifact identities, not file names or a claim of general AD compatibility.</summary>
 public static class SupportedModules
 {
+    /// <summary>Original AD20 CLOCKS.AD. The distinct AD30 CLOX3.AD is outside this profile.</summary>
+    public const string ClocksSha256 = "D3D85EF3AE2A510021086D7ED160AAF38F7B90209C0296BC83E1956F90F3A86F";
+    /// <summary>AD20 MARBLES.AD with the verified resource and math libraries.</summary>
+    public const string MarblesSha256 = "F49847FEEF36A2BE22215C36F76BD82A2152B30794D841914A78A2CC6C22B389";
+    /// <summary>AD20 Vertigo, with its own animated logical palette.</summary>
+    public const string VertigoSha256 = "E15A2A1F36B5411EE8D42668E478E45D53C7EE61B1668936EAEEB8A122928735";
+    /// <summary>AD20 GLOBE.AD, with the original external Earth bitmap.</summary>
+    public const string GlobeSha256 = "89841C1100D97CEB306C88D35A5509402B99507941E6A5910F31EC0287F20B07";
     /// <summary>AD20 AQUA.AD, with the pinned AD_RSRC and WIN87EM guest libraries.</summary>
     public const string AquaticRealmSha256 = "91C06F1A7F8283D5811F63E964CBF6BBC6B2BEFFC3BBCD897023CDDA94A34440";
     /// <summary>AD20 MOUNTAIN.AD, also found as Mountains.ad.</summary>
@@ -81,6 +89,10 @@ public static class SupportedModules
         new("penrose", "Penrose", PenroseSha256),
         new("mountains", "Mountains", MountainsSha256),
         new("aquatic-realm", "Aquatic Realm", AquaticRealmSha256),
+        new("clocks", "Clocks", ClocksSha256),
+        new("globe", "Globe", GlobeSha256),
+        new("vertigo", "Vertigo", VertigoSha256),
+        new("marbles", "Marbles", MarblesSha256),
         new("puzzle", "Puzzle", PuzzleSha256),
         new("can-of-worms", "Can of Worms", CanOfWormsSha256),
         new("geobounce", "GeoBounce", GeoBounceSha256),
@@ -101,7 +113,7 @@ public static class SupportedModules
 
     /// <summary>Construct the selected profile and shared session without yet executing guest code.</summary>
     public static IAnimationSession Open(byte[] file, PlaybackOptions options, SessionTiming? timing = null,
-        DiagnosticOptions? diagnostics = null, TextWriter? output = null, IReadOnlyList<GuestLibrary>? libraries = null)
+        DiagnosticOptions? diagnostics = null, TextWriter? output = null, IReadOnlyList<GuestLibrary>? libraries = null, byte[]? bitmap = null)
     {
         var identity = IdentifyArtifact(file);
         string name = identity.DisplayName;
@@ -112,8 +124,18 @@ public static class SupportedModules
                 throw new InvalidDataException($"{name} requires {required.FileName} with SHA-256 {required.Sha256}.");
         if (supplied.Length != identity.RequiredLibraries.Count)
             throw new InvalidDataException($"Unexpected guest library for {name}.");
+        if (bitmap is not null && identity.RequiredBitmap is null)
+            throw new InvalidDataException($"Unexpected external bitmap for {name}.");
         return name switch
         {
+            "Marbles" => new AfterDarkSession<BitmapModuleState>(file, new MarblesProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output, libraries: supplied),
+            "Vertigo" => new AfterDarkSession<BitmapModuleState>(file, new VertigoProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output),
+            "Globe" => new AfterDarkSession<BitmapModuleState>(file, new GlobeProfile(bitmap), options,
+                timing: timing, diagnostics: diagnostics, output: output, libraries: supplied),
+            "Clocks" => new AfterDarkSession<BitmapModuleState>(file, new ClocksProfile(), options,
+                timing: timing, diagnostics: diagnostics, output: output, libraries: supplied),
             "Aquatic Realm" => new AfterDarkSession<BitmapModuleState>(file, new AquaticRealmProfile(), options,
                 timing: timing, diagnostics: diagnostics, output: output, libraries: supplied),
             "Mondrian" => new MondrianSession(file, options.ForMondrian(), timing: timing, diagnostics: diagnostics, output: output),

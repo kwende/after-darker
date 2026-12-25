@@ -12,76 +12,90 @@ public static class AfterDarkPlayback
     public static Task<PlaybackResult> RunAsync(byte[] file, PlaybackOptions options,
         LatestFrameMailbox frames, CancellationToken stop) => RunAsync(file, options, frames, stop, DiagnosticOptions.Recent);
 
-    /// <summary>Run verified original bytes together with their required guest libraries on one worker.</summary>
+    /// <summary>Run verified original bytes, guest libraries and any external map on one worker.</summary>
     public static Task<PlaybackResult> RunAsync(AfterDarkFiles files, PlaybackOptions options,
         LatestFrameMailbox frames, CancellationToken stop) =>
-        RunAsync(files.Module, options, frames, stop, DiagnosticOptions.Recent, libraries: files.Libraries);
+        RunAsync(files.Module, options, frames, stop, DiagnosticOptions.Recent, libraries: files.Libraries, bitmap: files.Bitmap);
 
     internal static Task<PlaybackResult> RunAsync(byte[] file, PlaybackOptions options,
         LatestFrameMailbox frames, CancellationToken stop, DiagnosticOptions diagnostics,
-        SessionTiming? timing = null, IReadOnlyList<GuestLibrary>? libraries = null) => Task.Run(async () =>
+        SessionTiming? timing = null, IReadOnlyList<GuestLibrary>? libraries = null, byte[]? bitmap = null) =>
+        Task.Run(() => PlaySessionsAsync(() => SupportedModules.Open(file, options,
+            timing: timing ?? SessionTiming.Live(), diagnostics: diagnostics, libraries: libraries, bitmap: bitmap),
+            frames, stop));
+
+    /// <summary>RESTART_ME replaces the guest on this worker while keeping the mailbox and frame sequence.</summary>
+    internal static async Task<PlaybackResult> PlaySessionsAsync(Func<IAnimationSession> open,
+        LatestFrameMailbox frames, CancellationToken stop)
     {
         stop.ThrowIfCancellationRequested();
-        using var session = SupportedModules.Open(file, options, timing: timing ?? SessionTiming.Live(), diagnostics: diagnostics, libraries: libraries);
-        // Loading images are copied at a guest call boundary, before any DRAWFRAME.
-        // No delay is needed: the worker continues preparing the original sprites.
-        void ShowLoadingImage(ReadOnlySpan<byte> pixels, TimeSpan hold)
+        long drawCalls = 0, changedFrames = 0, restarts = 0;
+        while (true)
         {
-            if (!stop.IsCancellationRequested)
-                frames.Publish(pixels, new(0, 0) { IsIntermediate = true });
+            using var session = open();
+            long startDraw = drawCalls;
+            bool restart = await PlayBoardAsync(session).ConfigureAwait(false);
+            // A stop never interrupts the guest stack. A fault bypasses guest cleanup
+            // and the using scope still releases Unicorn. Never retry a failed shutdown.
+            session.Shutdown();
+            if (!restart || stop.IsCancellationRequested)
+                return session.GetPlaybackResult() with { CompletedRestarts = restarts };
+            if (drawCalls - startDraw <= 1)
+                throw new InvalidOperationException($"{session.ModuleName} requested a restart without completing a frame.");
+            if (restarts < long.MaxValue) restarts++;
         }
-        session.IntermediateFrameReady += ShowLoadingImage;
-        try { session.Initialize(); }
-        finally { session.IntermediateFrameReady -= ShowLoadingImage; }
-        session.Blank();
-        byte[] previousFrame = new byte[session.PixelByteCount];
-        byte[] currentFrame = new byte[session.PixelByteCount];
-        session.CopyPixelsTo(previousFrame);
-        frames.Publish(previousFrame, new(0, 0));
-        var pacer = new FramePacer(TimeSpan.FromSeconds(1.0 / 60));
-        long drawCalls = 0;
-        long changedFrames = 0;
-        session.IntermediateFrameReady += (pixels, minimumDisplayTime) =>
+
+        async Task<bool> PlayBoardAsync(IAnimationSession session)
         {
-            // We are outside the native hook, on the guest's one worker. Copy to
-            // the mailbox, then give the UI time to present this transient image.
-            // Stop wakes this short wait, but never interrupts the guest stack:
-            // the current DRAWFRAME must still finish before guest cleanup.
-            long currentDraw = drawCalls == long.MaxValue ? long.MaxValue : drawCalls + 1;
-            if (stop.IsCancellationRequested || !PublishChanged(pixels, currentDraw, isIntermediate: true)) return;
-            stop.WaitHandle.WaitOne(minimumDisplayTime);
-        };
-        try
-        {
-            while (true)
+            // The first board may display a loading image while initialization continues.
+            void ShowLoadingImage(ReadOnlySpan<byte> pixels, TimeSpan hold)
             {
-                stop.ThrowIfCancellationRequested();
-                session.DrawFrame();
-                if (drawCalls < long.MaxValue) drawCalls++;
-                session.CopyPixelsTo(currentFrame);
-                PublishChanged(currentFrame, drawCalls);
-                await pacer.WaitForNextFrameAsync(stop).ConfigureAwait(false);
+                if (!stop.IsCancellationRequested)
+                    frames.Publish(pixels, new(drawCalls, changedFrames) { IsIntermediate = true });
+            }
+            session.IntermediateFrameReady += ShowLoadingImage;
+            try { session.Initialize(); }
+            finally { session.IntermediateFrameReady -= ShowLoadingImage; }
+            session.Blank();
+            byte[] previousFrame = new byte[session.PixelByteCount];
+            byte[] currentFrame = new byte[session.PixelByteCount];
+            session.CopyPixelsTo(previousFrame);
+            frames.Publish(previousFrame, new(drawCalls, changedFrames));
+            var pacer = new FramePacer(TimeSpan.FromSeconds(1.0 / 60));
+            session.IntermediateFrameReady += (pixels, minimumDisplayTime) =>
+            {
+                long currentDraw = drawCalls == long.MaxValue ? long.MaxValue : drawCalls + 1;
+                if (stop.IsCancellationRequested || !PublishChanged(pixels, currentDraw, isIntermediate: true)) return;
+                stop.WaitHandle.WaitOne(minimumDisplayTime);
+            };
+            try
+            {
+                while (true)
+                {
+                    stop.ThrowIfCancellationRequested();
+                    session.DrawFrame();
+                    if (drawCalls < long.MaxValue) drawCalls++;
+                    // The guest may already have torn down its artwork. Leave the
+                    // last complete frame visible until its successor finishes BLANK.
+                    if (session.RestartRequested) return true;
+                    session.CopyPixelsTo(currentFrame);
+                    PublishChanged(currentFrame, drawCalls);
+                    await pacer.WaitForNextFrameAsync(stop).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            bool PublishChanged(ReadOnlySpan<byte> pixels, long currentDraw, bool isIntermediate = false)
+            {
+                if (pixels.SequenceEqual(previousFrame)) return false;
+                if (changedFrames < long.MaxValue) changedFrames++;
+                frames.Publish(pixels, new(currentDraw, changedFrames) { IsIntermediate = isIntermediate });
+                pixels.CopyTo(previousFrame);
+                return true;
             }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
-        {
-            // Expected host stop: the guest is between completed calls and can run cleanup.
-        }
-        // Cancellation belongs to the host loop/pacer. We deliberately let an
-        // active bounded guest call return, so SS:SP is safe for CLOSE and any DLL exit.
-        // An execution failure bypasses this code; using still releases Unicorn.
-        // Cleanup ignores the already-cancelled pacing token and has its own
-        // per-invocation instruction/service/time budgets.
-        session.Shutdown();
-        return session.GetPlaybackResult();
-
-        bool PublishChanged(ReadOnlySpan<byte> pixels, long currentDraw, bool isIntermediate = false)
-        {
-            if (pixels.SequenceEqual(previousFrame)) return false;
-            if (changedFrames < long.MaxValue) changedFrames++;
-            frames.Publish(pixels, new(currentDraw, changedFrames) { IsIntermediate = isIntermediate });
-            pixels.CopyTo(previousFrame);
-            return true;
-        }
-    });
+    }
 }

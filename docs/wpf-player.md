@@ -97,12 +97,12 @@ dotnet run --project src/AfterDarker.Wpf --no-launch-profile
 dotnet run --project src/AfterDarker.Wpf --no-launch-profile -- C:\path\Mondrian.ad
 ```
 
-All sixteen supported modules execute their original, hash-checked Win16 code through
+Supported modules execute their original, hash-checked Win16 code through
 `AfterDarkSession<TState>`. Mondrian's tutorial facade uses that same runtime.
 Spiral adds five pen/line imports; see the [execution notes](research/spiral-gyra-execution.md).
-The file picker accepts AD files generally, but only the sixteen analyzed versions
-are executable today. A renamed supported file works; an unknown file named
-Mondrian.ad does not bypass validation.
+The file picker accepts AD files generally. The registry verifies the bytes
+and the library checks required companions. Renaming an unknown image to
+Mondrian.ad cannot bypass validation.
 
 ## Ownership and presentation
 
@@ -185,6 +185,14 @@ Stop/restart, optional module switch and close checks. The report records
 `--smoke` mode still suffices for modules without intermediate checkpoints.
 
 ## Stop, close and restart
+
+[Marbles](research/marbles.md#board-lifetime) can ask for a new board
+with `RESTART_ME`. The worker leaves the last complete image in place,
+runs normal shutdown and disposes the guest before opening the same
+verified inputs again. Frame counters continue across boards. The final
+`PlaybackResult` reports the last guest's resources and `CompletedRestarts`.
+A stop during shutdown ends playback. A restart on the very first draw
+is rejected after cleanup to prevent a loop with no animation.
 
 Stop cancels the host loop and pacing wait, and wakes any intermediate-image
 hold. It suppresses subsequent intermediate publication while the active call

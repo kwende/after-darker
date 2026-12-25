@@ -145,7 +145,7 @@ See [the initialization walkthrough](tutorial-08-mondrian-initialize.md).
 At installation the GDT has a null entry, 32 static slots and 2,048 initially
 empty data slots. Its five pages start at 0x00300000. The NE loader retains
 its separate 16-segment file policy. Dynamic slots use disjoint 64 KiB address
-ranges starting at 0x01000000. No backing pages are committed for idle slots.
+ranges starting at 0x01000000. All dynamic slots start unmapped.
 The first dynamic selector is 0108h. Static mapping rejects overlap with
 either reserved range.
 
@@ -155,8 +155,15 @@ slot points to one common owner. A single native mapping covers all the
 pages. The pool zeroes the slices, writes each inclusive limit and reloads
 data registers that still hold a reused selector. The base stays fixed.
 Only the first selector can release the run. Freeing checks that no member
-is the active stack, clears all its descriptors and unmaps the pages. At most
-16 MiB of these page-rounded mappings can be live in one guest. Pool capacity
+is the active stack, clears all its descriptors and removes its host regions.
+By default the backing pages are unmapped immediately.
+[Marbles](research/marbles.md#board-lifetime) can retain an idle single
+page at its existing address. No selector owns it. Both host translation
+and guest memory hooks reject accesses through a freed selector.
+A new block at that slot gets zeroed bytes and a fresh descriptor.
+Larger mappings evict overlapping pages. Growth and acquisition evict
+idle pages as needed to keep active and cached mappings together within
+16 MiB per guest. Pool capacity
 and the byte budget are host policy. Guest loads and stores in this arena have
 an additional range check because Unicorn 2.1.3 allowed a read in mapped page
 padding past the descriptor limit. Host copies use checked selector translation.
@@ -189,9 +196,10 @@ across all resumes from imports and DOS interrupts. [Penrose](research/penrose-r
 uses the upper bound for bursts of geometry generation. Its 4,096
 service exits, three-second native slice and five-second accumulated native
 time checks remain independent. Ordinary per-call budgets are unchanged.
-Only the [Aquatic Realm profile](research/ad-rsrc-investigation.md#mirrored-sprites-and-swimming-fish)
+[Aquatic Realm](research/ad-rsrc-investigation.md#mirrored-sprites-and-swimming-fish)
 opts into 8,192 service exits and 15 seconds of accumulated native time
-during INITIALIZE. It keeps the one-second slice limit and its existing
+during INITIALIZE. Marbles permits 8,192 exits per call with the ordinary
+five-second execution limit. Both keep the one-second slice limit and
 7,500,000 instruction limit. These limits bound guest work independently
 of frame pacing. A requested stop lets the active guest call
 return before CLOSE and any WEP.
@@ -332,6 +340,12 @@ an explicit `Win16CallContext` input, separate from the Pascal arguments.
 Fixed handles are near offsets; movable handles resolve through per-guest host
 metadata. Ordinary x86 writes touch the backing memory directly through Unicorn.
 
+An original can retain a known fixed buffer until DGROUP unload. After
+successful WEP, the runtime can release a single unlocked block identified
+by the profile and record it separately from guest frees. Only
+[Vertigo](research/vertigo.md#the-last-948-bytes) opts in. Unknown surviving
+allocations fail shutdown.
+
 Successful LocalInit also takes one [lock on the enclosing DGROUP](win16-implementations.md#automatic-data-segment-locks).
 Win16ApiState stores that count beside each initialized heap. LockSegment
 and UnlockSegment operate on the explicit selector or the caller's DS for
@@ -404,12 +418,16 @@ instance can query its own filename through KERNEL #49 during startup.
 Only the guest-visible name is returned. No host directory is consulted.
 
 The guest has no private INI files. A named [GetPrivateProfileString](win16-implementations.md#private-profile-strings)
-lookup copies the caller's default. The gateway treats the filename as
-guest data and never passes it to the host filesystem or registry.
+lookup normally copies the caller's default. [Globe](research/globe.md) has one
+host-provided setting naming an immutable map. Its file operations address
+that snapshot and never pass a guest filename to the host filesystem or registry.
 
 Initialize dependencies first. Publish each instance by resident name only
 after successful startup. KERNEL #95 LoadLibrary can then return that same
 instance to a consumer. Static references pin the images for the session.
+[GDI.EXE and USER.EXE](research/marbles.md#compatibility-model) are special
+resident guest identities, each backed by one page on first use. FreeLibrary
+drops the explicit reference. The host continues to own both system instances.
 The gateway cannot start a loader, touch the filesystem or re-enter guest
 startup. After the root closes, withdraw each name before its WEP in reverse
 order. Once each WEP returns success the loader [reclaims remaining shared
@@ -498,8 +516,10 @@ LOGPALETTE and its entry flags into per-guest GDI storage. The caller may
 immediately free the source buffer. [SelectPalette](win16-implementations.md#palette-selection)
 exchanges the logical palette handle on one DC, initially DEFAULT_PALETTE.
 DeleteObject releases an owned palette once no DC selects it. Creating
-and selecting a palette leave RGB pixels unchanged. Palette realization,
-animation and indexed-color drawing remain unsupported.
+and selecting a palette leave RGB pixels unchanged. RealizePalette returns
+zero on the true-color display. [Vertigo](research/vertigo.md) keeps
+reserved logical palette indices beside the RGB pixels for AnimatePalette.
+The presentation boundary still carries copied RGB only.
 
 A deterministic software surface remains the preferred backend. Pixel-exact tests
 are easier when antialiasing, GPU drivers, DPI, and presentation timing are not
@@ -660,6 +680,10 @@ The guest renders into its software surface; a one-frame mailbox copies only
 the latest changed image to the UI, which alone touches WriteableBitmap.
 No guest pointer or native handle crosses into WPF. Live pacing uses elapsed
 time while educational captures preserve their deterministic clock.
+For [Clocks](research/clocks.md), DOS date and time share the session's
+startup snapshot through initialization. Each DRAWFRAME samples local
+wall time once. BIOS ticks and Win16 elapsed time continue to use monotonic
+elapsed time, independent of changes to the local clock.
 The worker cancels at call boundaries, invokes original CLOSE and WEP from a
 healthy stack, then disposes the engine. Faults bypass guest cleanup; native
 resources are still released. UI close asynchronously awaits that worker.

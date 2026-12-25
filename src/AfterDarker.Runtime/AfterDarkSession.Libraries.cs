@@ -63,6 +63,18 @@ public partial class AfterDarkSession<TState>
     private void ReleaseModuleBlocks(NeLoadPlan image) => services.State.Blocks.ReleaseModuleBlocks(
         image.Segments.Where(segment => !segment.Source.IsData).Select(segment => segment.Placement.Selector));
 
+    // A local allocation lives inside its owner's DGROUP. Keep strict leak
+    // detection unless the profile can identify the single surviving buffer.
+    private void ReleaseFinalLocalBuffer()
+    {
+        if (services.State.LocalHeap is not { } heap ||
+            heap.Snapshot().Allocations is not [{ Moveable: false, LockCount: 0 } block]) return;
+        var data = guest.Read(new(libraryDataSelector, 0), automaticDataSegment.Bytes.Length);
+        if (!profile.OwnsFinalLocalBuffer(block, data)) return;
+        heap.Free(block.Handle);
+        releasedAtUnload = block;
+    }
+
     private void StopDependencies()
     {
         for (int i = dependencies.Count - 1; i >= 0; i--)

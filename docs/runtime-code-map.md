@@ -15,7 +15,7 @@ larger boundaries and proof requirements, see [architecture](architecture.md).
 | Where do I supply an exact DLL? | [GuestLibrary](../src/AfterDarker.Runtime/GuestLibrary.cs) validates the hash and resident name. Pass it in the session's `libraries` argument. |
 | Who decides between a guest export and C#? | [GuestLinker](../src/AfterDarker.Runtime/GuestLinker.cs) orders dependencies, assigns disjoint slots and gives [NeLoadPlan](../src/AfterDarker.Core/Ne/NeLoadPlan.cs) a far-address resolver. |
 | Where do the other DLLs start and stop? | [AfterDarkSession.Libraries](../src/AfterDarker.Runtime/AfterDarkSession.Libraries.cs) maps them before descriptor installation, runs startup in dependency order and WEP in reverse. |
-| Can LoadLibrary start another guest? | [Win16Api.LoadLibrary](../src/AfterDarker.Core/Win16/Win16Api.cs) looks up a name in [Win16ApiState](../src/AfterDarker.Core/Win16/Win16ApiState.cs). Only dependencies whose startup succeeded are visible. |
+| Can LoadLibrary start another guest? | [Win16Api.Libraries](../src/AfterDarker.Core/Win16/Win16Api.Libraries.cs) tracks explicit references to started dependencies and two resident system identities. [GuestGlobalBlocks](../src/AfterDarker.Core/Win16/GuestMemory16.cs) supplies lengths for GlobalSize. |
 | How can a DLL query its filename during startup? | [GuestModuleFiles](../src/AfterDarker.Runtime/GuestModuleFiles.cs) attaches a virtual path to each mapped instance. [GetModuleFileName](win16-implementations.md#guest-filenames) copies it into checked guest memory. |
 | Where does an absent INI setting get its value? | [Win16Api.GetPrivateProfileString](../src/AfterDarker.Core/Win16/Win16Api.cs) copies the caller's default using the [Win16 buffer and return rules](win16-implementations.md#private-profile-strings). |
 | How does a helper find its caller's resources? | [Win16ApiState](../src/AfterDarker.Core/Win16/Win16ApiState.cs) indexes heaps by DS. [FindResource](../src/AfterDarker.Core/Win16/Win16Api.Resources.cs) selects the catalog by the supplied instance. See the [trace and tests](research/ad-rsrc-investigation.md#shared-library-implementation). |
@@ -39,6 +39,9 @@ larger boundaries and proof requirements, see [architecture](architecture.md).
 | Where are Zot!'s fixed blocks, clock gate and flash points defined? | [ZotProfile](../src/AfterDarker.Runtime/Modules/ZotProfile.cs), [ZotState](../src/AfterDarker.Runtime/Modules/ZotState.cs) and [evidence](research/zot-execution.md) |
 | Where are Hard Rain's drop records and square-pixel inputs? | [HardRainProfile](../src/AfterDarker.Runtime/Modules/HardRainProfile.cs), [HardRainState](../src/AfterDarker.Runtime/Modules/HardRainState.cs) and [evidence](research/hard-rain-execution.md) |
 | Where does Shapes accept its palette request and expose its original random state? | [ShapesProfile](../src/AfterDarker.Runtime/Modules/ShapesProfile.cs), [ShapesState](../src/AfterDarker.Runtime/Modules/ShapesState.cs) and [evidence](research/shapes-execution.md) |
+| How does Marbles start? | [MarblesProfile](../src/AfterDarker.Runtime/Modules/MarblesProfile.cs) provides the controls and expected count for [nine DOS requests](research/marbles.md#the-nine-interrupts). [GuestGlobalBlocks](../src/AfterDarker.Core/Win16/GuestGlobalBlocks.Heap.cs) handles the helper's zero-flag resizes. |
+| How do old shapes change color? | [PixelSurface.Palette](../src/AfterDarker.Core/Rendering/PixelSurface.Palette.cs) tracks palette and index separately from RGB. [Vertigo](research/vertigo.md) calls AnimatePalette after painting. |
+| How does Vertigo draw spirals? | The guest computes radial points. [PixelSurface.Pie](../src/AfterDarker.Core/Rendering/PixelSurface.Pie.cs) clips ellipse rows against them. |
 | How does a logical palette outlive its input buffer? | [Win16Api.Palettes](../src/AfterDarker.Core/Win16/Win16Api.Palettes.cs) decodes the guest structure. [Win16Drawing.Palettes](../src/AfterDarker.Core/Win16/Win16Drawing.Palettes.cs) owns the copied entries until DeleteObject. |
 | How does a guest recover the previous palette? | [SelectPalette](win16-implementations.md#palette-selection) returns the handle it replaces. [Win16DeviceContext](../src/AfterDarker.Core/Win16/Win16DeviceContext.cs) stores the selection and background flag. |
 | Which dimensions does GetDeviceCaps report? | [Win16Drawing](../src/AfterDarker.Core/Win16/Win16Drawing.cs) queries the display retained by [Win16DeviceContext](../src/AfterDarker.Core/Win16/Win16DeviceContext.cs) across bitmap selections. |
@@ -77,7 +80,7 @@ larger boundaries and proof requirements, see [architecture](architecture.md).
 | Who supplies an image for a module to erase? | `ModuleProfile.CreateInitialPixels` and [PixelSurface.LoadRgb](../src/AfterDarker.Core/Rendering/PixelSurface.cs); [Fade Away's input and completion](research/fade-away-execution.md) |
 | How is a POINT passed by value? | [Point16](../src/AfterDarker.Core/Win16/Point16.cs), `Win16ArgumentReader.ReadPoint`, and the [Rainstorm notes](research/rainstorm-execution.md) |
 | What may a UI call? | [IAnimationSession](../src/AfterDarker.Runtime/IAnimationSession.cs), [PlaybackOptions](../src/AfterDarker.Runtime/PlaybackOptions.cs), [PlaybackResult](../src/AfterDarker.Runtime/PlaybackResult.cs) |
-| Who paces frames and owns the background guest? | [AfterDarkPlayback](../src/AfterDarker.Runtime/AfterDarkPlayback.cs) and [WPF guide](wpf-player.md) |
+| Who paces frames and owns the background guest? | [AfterDarkPlayback](../src/AfterDarker.Runtime/AfterDarkPlayback.cs) and [WPF guide](wpf-player.md). The same worker handles [Marbles board restarts](research/marbles.md#board-lifetime). |
 | How can an image be presented before DRAWFRAME returns? | [ImportFrameCheckpoint](../src/AfterDarker.Runtime/Presentation/ImportFrameCheckpoint.cs) describes a profile's image boundary; [ImportFrameCapture](../src/AfterDarker.Runtime/Presentation/ImportFrameCapture.cs) matches it after gateway dispatch and emits `IntermediateFrameReady` |
 | Where is Rainstorm's brief inverted image made visible? | [RainstormProfile.FrameCheckpoints](../src/AfterDarker.Runtime/Modules/RainstormProfile.cs) identifies the first InvertRect return; [the evidence](research/rainstorm-execution.md) explains its 80-ms hold |
 | Can a presenter identify an intermediate image? | [FrameInfo.IsIntermediate](../src/AfterDarker.Runtime/LatestFrameMailbox.cs) is copied atomically with the pixels; WPF's `--smoke-intermediate` mode requires that marker |
@@ -198,6 +201,9 @@ returned AX; the host later compares the register and stored values.
 For BIOS INT 1Ah and DOS INT 21h, Unicorn advances IP without pushing an
 interrupt frame. `SegmentedGuest` verifies that contract. `GuestInterruptDispatcher`
 writes only the requested service's result registers. No RETF or IRET is needed.
+`AfterDarkSession.DrawFrame` calls `GuestInterruptDispatcher.BeginFrame` once
+before entering the guest. It samples [session time](../src/AfterDarker.Runtime/SessionTiming.cs)
+for both DOS date and time calls. See the [Clocks proof](research/clocks.md).
 See the [interrupt tests](../tests/AfterDarker.Tests/Conformance/DosInterruptTests.cs)
 and [DOS source reference](research/dos-source-reference.md#ad_rsrc-and-the-dos-version).
 
@@ -301,7 +307,9 @@ See [Puzzle](research/puzzle-execution.md) and [the archived native decision](re
 
 - `SupportedModules.Artifacts` / `SupportedArtifact`: canonical original identities.
 - `AfterDarkLibrary` pairs modules with `SupportedArtifact.RequiredLibraries`
-  after bounded discovery. `ReadForPlayback` verifies all files again.
+  and `RequiredBitmap` after bounded discovery. `ReadForPlayback` verifies
+  all files again. [Globe](research/globe.md) keeps the read-only file cursor
+  in Win16ApiState and supplies the bytes through [file services](../src/AfterDarker.Core/Win16/Win16Api.Files.cs).
 - [AquaticRealmProfile](../src/AfterDarker.Runtime/Modules/AquaticRealmProfile.cs)
   selects controls, loading image and budgets. [DLL unload](../src/AfterDarker.Runtime/AfterDarkSession.Libraries.cs)
   hands the returning DLL's code selectors to [the heap](../src/AfterDarker.Core/Win16/GuestGlobalBlocks.Heap.cs)
