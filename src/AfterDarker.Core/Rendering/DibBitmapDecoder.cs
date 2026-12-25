@@ -11,11 +11,32 @@ public static class DibBitmapDecoder
     /// <summary>Validate all lengths before allocation and produce top-to-bottom RGB pixels.</summary>
     public static DecodedBitmap Decode(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length < CoreHeaderBytes) throw new InvalidDataException("Truncated DIB header.");
-        uint headerBytes = BinaryPrimitives.ReadUInt32LittleEndian(payload);
+        var layout = ReadLayout(payload);
+        if (payload.Length < layout.InfoBytes) throw new InvalidDataException("Truncated DIB color table.");
+        return Decode(layout, payload[..layout.InfoBytes], payload[layout.InfoBytes..]);
+    }
+
+    /// <summary>Sizes derived from a checked header. The table and rows can live in separate guest segments.</summary>
+    internal readonly record struct Layout(int Width, int Height, bool TopDown, ushort Depth, int HeaderBytes,
+        int PaletteCount, int PaletteEntryBytes, int RowStride)
+    {
+        public int InfoBytes => HeaderBytes + PaletteCount * PaletteEntryBytes;
+        public int PixelBytes => RowStride * Height;
+    }
+
+    internal static int ReadHeaderSize(ReadOnlySpan<byte> prefix)
+    {
+        if (prefix.Length < sizeof(uint)) throw new InvalidDataException("Truncated DIB header.");
+        uint size = BinaryPrimitives.ReadUInt32LittleEndian(prefix);
+        if (size is not (CoreHeaderBytes or InformationHeaderBytes))
+            throw new NotSupportedException($"DIB header size {size} is unsupported; expected CORE (12) or INFO (40).");
+        return (int)size;
+    }
+
+    internal static Layout ReadLayout(ReadOnlySpan<byte> payload)
+    {
+        int headerBytes = ReadHeaderSize(payload);
         bool coreHeader = headerBytes == CoreHeaderBytes;
-        if (!coreHeader && headerBytes != InformationHeaderBytes)
-            throw new NotSupportedException($"DIB header size {headerBytes} is unsupported; expected CORE (12) or INFO (40).");
         if (payload.Length < headerBytes) throw new InvalidDataException("Truncated DIB information header.");
         int width = coreHeader ? BinaryPrimitives.ReadUInt16LittleEndian(payload[4..]) : BinaryPrimitives.ReadInt32LittleEndian(payload[4..]);
         int signedHeight = coreHeader ? BinaryPrimitives.ReadUInt16LittleEndian(payload[6..]) : BinaryPrimitives.ReadInt32LittleEndian(payload[8..]);
@@ -33,15 +54,21 @@ public static class DibBitmapDecoder
         if (usedColors > (uint)maximumColors) throw new InvalidDataException("DIB palette size exceeds its supported bit depth.");
         int paletteCount = usedColors == 0 ? maximumColors : (int)usedColors;
         int paletteEntryBytes = coreHeader ? 3 : 4;
-        int pixelOffset = (int)headerBytes + paletteCount * paletteEntryBytes;
         int rowStride = ((width * bitsPerPixel + 31) / 32) * 4;
-        if ((long)pixelOffset + (long)rowStride * height > payload.Length)
+        return new(width, height, signedHeight < 0, bitsPerPixel, headerBytes, paletteCount, paletteEntryBytes, rowStride);
+    }
+
+    /// <summary>Decode the same rows for a packed resource or the two inputs of StretchDIBits.</summary>
+    internal static DecodedBitmap Decode(Layout layout, ReadOnlySpan<byte> info, ReadOnlySpan<byte> bits)
+    {
+        var (width, height, topDown, bitsPerPixel, headerBytes, paletteCount, paletteEntryBytes, rowStride) = layout;
+        if (info.Length < layout.InfoBytes || bits.Length < layout.PixelBytes)
             throw new InvalidDataException("Truncated DIB color table or padded pixel rows.");
         byte[] rgb = new byte[width * height * 3];
         for (int row = 0; row < height; row++)
         {
-            int storedRow = signedHeight > 0 ? height - 1 - row : row;
-            ReadOnlySpan<byte> source = payload.Slice(pixelOffset + storedRow * rowStride, rowStride);
+            int storedRow = topDown ? row : height - 1 - row;
+            ReadOnlySpan<byte> source = bits.Slice(storedRow * rowStride, rowStride);
             for (int column = 0; column < width; column++)
             {
                 int colorOffset;
@@ -55,8 +82,8 @@ public static class DibBitmapDecoder
                         _ => source[column]
                     };
                     if (paletteIndex >= paletteCount) throw new InvalidDataException("DIB pixel references a missing palette entry.");
-                    colorOffset = (int)headerBytes + paletteIndex * paletteEntryBytes;
-                    colorBytes = payload.Slice(colorOffset, 3);
+                    colorOffset = headerBytes + paletteIndex * paletteEntryBytes;
+                    colorBytes = info.Slice(colorOffset, 3);
                 }
                 else
                 {
@@ -68,8 +95,8 @@ public static class DibBitmapDecoder
             }
         }
         bool monochrome = bitsPerPixel == 1 && paletteCount == 2 &&
-            payload.Slice((int)headerBytes, 3).SequenceEqual(new byte[] { 0, 0, 0 }) &&
-            payload.Slice((int)headerBytes + paletteEntryBytes, 3).SequenceEqual(new byte[] { 255, 255, 255 });
+            info.Slice(headerBytes, 3).SequenceEqual(new byte[] { 0, 0, 0 }) &&
+            info.Slice(headerBytes + paletteEntryBytes, 3).SequenceEqual(new byte[] { 255, 255, 255 });
         return new(width, height, bitsPerPixel, rgb) { IsMonochrome = monochrome };
     }
 }

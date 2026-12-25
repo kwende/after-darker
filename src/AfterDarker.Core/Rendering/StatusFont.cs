@@ -6,12 +6,16 @@ internal static class StatusFont
     // Five ink columns between blank margins. Each of the seven source rows is doubled vertically.
     public const int Advance = 7;
     public const int Height = 14;
+    // Host baseline with one doubled row below it. Measurement and painting share the same advance.
+    public const int Baseline = 12;
+    public static int Width(int count) => count * Advance;
 
     /// <summary>Rows from top to bottom. Bit 4 is the leftmost ink column. Empty means unsupported.</summary>
     public static ReadOnlySpan<byte> Rows(char value) => value switch
     {
         ' ' => [ 0,  0,  0,  0,  0,  0,  0],
         '.' => [ 0,  0,  0,  0,  0,  6,  6],
+        ',' => [ 0,  0,  0,  0,  0,  6,  4],
         ':' => [ 0,  6,  6,  0,  6,  6,  0],
         'A' => [14, 17, 17, 31, 17, 17, 17],
         'B' => [30, 17, 17, 30, 17, 17, 30],
