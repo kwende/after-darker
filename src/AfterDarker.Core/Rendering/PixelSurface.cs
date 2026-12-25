@@ -36,6 +36,7 @@ public sealed partial class PixelSurface
     {
         if (source.Length != pixels.Length)
             throw new ArgumentException("Source must match the surface's RGB byte count.", nameof(source));
+        palettePixels = null;
         if (source.SequenceEqual(pixels)) return;
         source.CopyTo(pixels);
         if (Revision < long.MaxValue) Revision++;
@@ -102,7 +103,11 @@ public sealed partial class PixelSurface
     /// <remarks>NULL_PEN contracts the right/bottom extent by one extra pixel in the native oracle.
     /// Clip after deciding the original edges, so off-screen edges do not become visible borders.</remarks>
     public int Rectangle(Rectangle16 rectangle, uint penColor, bool outline, uint? brushColor,
-        RasterMix mix = RasterMix.CopyPen, Point16 origin = default)
+        RasterMix mix = RasterMix.CopyPen, Point16 origin = default) =>
+        Rectangle(rectangle, penColor, outline ? 1 : 0, brushColor, mix, origin);
+
+    internal int Rectangle(Rectangle16 rectangle, uint penColor, int penWidth, uint? brushColor,
+        RasterMix mix, Point16 origin)
     {
         int left = Math.Min(rectangle.Left, rectangle.Right), right = Math.Max(rectangle.Left, rectangle.Right);
         int top = Math.Min(rectangle.Top, rectangle.Bottom), bottom = Math.Max(rectangle.Top, rectangle.Bottom);
@@ -110,14 +115,18 @@ public sealed partial class PixelSurface
         // Native Rectangle differs from FillRect: a null pen removes the last
         // row/column; a 1x1 outlined rectangle paints nothing. These are checked
         // against Windows in SelectedRectangleRasterTests, including reversed bounds.
-        if (!outline) { right--; bottom--; }
-        else if (right - left == 1 && bottom - top == 1) return 0;
+        if (penWidth == 0) { right--; bottom--; }
+        else if (right == left || bottom == top || (right - left == 1 && bottom - top == 1)) return 0;
+        // Vertigo centers a three-pixel stroke on the same four edges.
+        // Compute the complete band before clipping and mix each corner once.
+        if (penWidth == 3) { left--; top--; right++; bottom++; }
         int changedPixels = 0;
         for (int row = Math.Max(0, top); row < Math.Min(Height, bottom); row++)
             for (int column = Math.Max(0, left); column < Math.Min(Width, right); column++)
             {
-                bool boundary = row == top || row == bottom - 1 || column == left || column == right - 1;
-                uint? color = outline && boundary ? penColor : brushColor;
+                bool boundary = row < top + penWidth || row >= bottom - penWidth ||
+                    column < left + penWidth || column >= right - penWidth;
+                uint? color = boundary ? penColor : brushColor;
                 int offset = (row * Width + column) * 3;
                 if (color is uint paintedColor && WriteMixedPixel(offset, paintedColor, mix)) changedPixels++;
             }
@@ -163,6 +172,10 @@ public sealed partial class PixelSurface
             int pixelIndex = byteOffset / 3;
             if (!activeClip.Contains(pixelIndex % Width, pixelIndex / Width)) return false;
         }
+        // Even an equal-RGB overwrite can change which entry owns this pixel.
+        if (mix == RasterMix.LeaveDestination) return false;
+        if (source >> 24 == 1 || palettePixels is not null)
+            source = ResolvePaint(byteOffset / 3, source, mix);
         uint destination = (uint)(pixels[byteOffset] | pixels[byteOffset + 1] << 8 | pixels[byteOffset + 2] << 16);
         uint color = RasterMixOperations.Apply(mix, source, destination);
         if (color == destination) return false;

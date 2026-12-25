@@ -32,7 +32,7 @@ public sealed class EllipseTests
     }
 
     [TestMethod]
-    public void EllipseUsesTheStoredPenWidthAndPreservesTheCurrentPointWhileWideLinesFailBeforeMutation()
+    public void EllipseUsesTheStoredPenWidthAndPreservesTheCurrentPoint()
     {
         var drawing = new Win16Drawing();
         var surface = new PixelSurface(16, 16);
@@ -40,8 +40,6 @@ public sealed class EllipseTests
         ushort pen = drawing.CreatePen(0, 2, 0x020000FF);
         drawing.SelectObject(1, pen);
         drawing.MoveTo(1, -5, -6);
-        Assert.Throws<NotSupportedException>(() => drawing.LineTo(1, 10, 12));
-        Assert.AreEqual(0L, surface.Revision);
         Assert.IsTrue(drawing.Ellipse(1, new(4, 4, 12, 12)));
         Assert.AreEqual(0xFFFAFFFBu, drawing.MoveTo(1, 0, 0));
         var narrow = new PixelSurface(16, 16);

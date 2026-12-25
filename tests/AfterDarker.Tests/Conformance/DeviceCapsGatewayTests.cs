@@ -11,6 +11,7 @@ public sealed partial class Win16ImportGatewayTests
     [DataRow(10, 6)]  // VERTRES
     [DataRow(12, 24)] // BITSPIXEL
     [DataRow(14, 1)]  // PLANES
+    [DataRow(104, 0)] // SIZEPALETTE
     public void GetDeviceCapsReturnsGuestDisplayPropertiesThroughPascalCalls(int index, int expected)
     {
         using var setup = new Probe(drawing: true);

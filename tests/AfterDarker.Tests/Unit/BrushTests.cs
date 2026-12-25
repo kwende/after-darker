@@ -42,7 +42,7 @@ public sealed class BrushTests
         var drawing = new Win16Drawing();
         var surface = new PixelSurface(12, 8);
         drawing.Register(1, surface);
-        Assert.Throws<NotSupportedException>(() => drawing.CreateSolidBrush(0x01000017));
+        Assert.Throws<NotSupportedException>(() => drawing.CreateSolidBrush(0x01000100));
         Assert.Throws<NotSupportedException>(() => drawing.CreateSolidBrush(0xFF332211));
         Assert.AreEqual(0, drawing.LiveBrushCount);
         ushort brush = drawing.CreateSolidBrush(0x02332211);

@@ -5,10 +5,17 @@ namespace AfterDarker.Core.Win16;
 
 public sealed partial class Win16Api
 {
-    /// <summary>The observed GDI GetObject path requests one complete BITMAP16.</summary>
+    /// <summary>GetObject returns a WORD entry count for a logical palette or a complete BITMAP16.</summary>
     public ushort GetObject(ushort handle, short length, FarPointer16 destination)
     {
-        if (length < 14 || destination.Selector == 0 || Drawing.BitmapDescriptor(handle) is not { } descriptor) return 0;
+        if (length < 2 || destination.Selector == 0) return 0;
+        int size = Drawing.PaletteSize(handle);
+        if (size > 0)
+        {
+            State.Memory.Write(destination, [(byte)size, (byte)(size >> 8)]);
+            return 2;
+        }
+        if (length < 14 || Drawing.BitmapDescriptor(handle) is not { } descriptor) return 0;
         State.Memory.Write(destination, descriptor);
         return (ushort)descriptor.Length;
     }

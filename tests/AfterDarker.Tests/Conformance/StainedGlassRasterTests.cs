@@ -70,7 +70,9 @@ public sealed class StainedGlassRasterTests
     }
 
     [TestMethod]
-    public void ThreePixelStrokesStayWithinOnePixelOfNativeAcrossOctantsBeforeClipping()
+    [DataRow(2)]
+    [DataRow(3)]
+    public void WideStrokesStayWithinOnePixelOfNativeAcrossOctantsBeforeClipping(int width)
     {
         var random = new Random(741);
         for (int sample = 0; sample < 200; sample++)
@@ -81,9 +83,14 @@ public sealed class StainedGlassRasterTests
             short endX = (short)random.Next(4, 28), endY = (short)random.Next(4, 28);
             if (sample == 0) { endX = startX; endY = startY; } // Include a zero-length wide stroke.
             var surface = new PixelSurface(32, 32);
-            surface.WideLine(startX, startY, endX, endY, 0xFFFFFF, RasterMix.XorPen);
+            var drawing = new Win16Drawing();
+            drawing.Register(1, surface);
+            drawing.SelectObject(1, drawing.CreatePen(0, (short)width, 0xFFFFFF));
+            drawing.SetROP2(1, 7);
+            drawing.MoveTo(1, startX, startY);
+            Assert.IsTrue(drawing.LineTo(1, endX, endY));
             using var native = new WindowsDrawingOracle(32, 32);
-            native.Pen(3, 0xFFFFFF); SetROP2(native.Context, 7);
+            native.Pen(width, 0xFFFFFF); SetROP2(native.Context, 7);
             MoveToEx(native.Context, startX, startY, 0); LineTo(native.Context, endX, endY);
             byte[] expected = native.CopyRgb(), actual = surface.CopyRgb();
             for (int row = 0; row < 32; row++)
@@ -93,7 +100,8 @@ public sealed class StainedGlassRasterTests
                 Assert.IsTrue(Nearby(expected, actualColor, column, row) && Nearby(actual, expectedColor, column, row),
                     $"Stroke ({startX},{startY})->({endX},{endY}) at ({column},{row}) exceeds the one-pixel comparison bound.");
             }
-            surface.WideLine(startX, startY, endX, endY, 0xFFFFFF, RasterMix.XorPen);
+            Assert.AreEqual(((uint)endY << 16) | (ushort)endX, drawing.MoveTo(1, startX, startY));
+            Assert.IsTrue(drawing.LineTo(1, endX, endY));
             Assert.IsTrue(surface.CopyRgb().All(component => component == 0));
         }
     }

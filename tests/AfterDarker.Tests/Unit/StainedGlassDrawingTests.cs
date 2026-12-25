@@ -43,6 +43,23 @@ public sealed class StainedGlassDrawingTests
     }
 
     [TestMethod]
+    public void TwoPixelLineCoversExactlyTwoRowsAcrossTheTranslatedClip()
+    {
+        var surface = new PixelSurface(8, 8);
+        var drawing = new Win16Drawing();
+        drawing.Register(1, surface);
+        drawing.SetWindowOrg(1, -2, 3);
+        drawing.SelectObject(1, drawing.CreatePen(0, 2, 0xFFFFFF));
+        drawing.MoveTo(1, -5, 7);
+        Assert.IsTrue(drawing.LineTo(1, 9, 7));
+        var expected = new byte[surface.RgbByteCount];
+        // Logical y=7 maps to the boundary between device rows 3 and 4.
+        expected.AsSpan(3 * 8 * 3, 2 * 8 * 3).Fill(255);
+        CollectionAssert.AreEqual(expected, surface.CopyRgb());
+        Assert.AreEqual(0x00070009u, drawing.MoveTo(1, 0, 0));
+    }
+
+    [TestMethod]
     public void XorStrokesRestoreTheEntireSurfaceAndClippingDoesNotWrapSignedCoordinates()
     {
         var surface = new PixelSurface(16, 16);

@@ -1,7 +1,11 @@
 namespace AfterDarker.Core.Win16;
 
 /// <summary>Win16 PALETTEENTRY in byte order. The fourth byte holds flags, not alpha.</summary>
-public readonly record struct PaletteEntry16(byte Red, byte Green, byte Blue, byte Flags);
+public readonly record struct PaletteEntry16(byte Red, byte Green, byte Blue, byte Flags)
+{
+    internal uint Rgb => (uint)(Red | Green << 8 | Blue << 16);
+    internal bool Reserved => (Flags & 1) != 0; // PC_RESERVED
+}
 
 public sealed partial class Win16Drawing
 {
@@ -13,6 +17,22 @@ public sealed partial class Win16Drawing
     // Use the already reserved gap between memory DCs (0600h–063Fh) and regions (0700h).
     private const ushort FirstPalette = FirstMemoryDc + MemoryDcCapacity, PaletteCapacity = 64;
     private readonly Dictionary<ushort, PaletteEntry16[]> palettes = [];
+
+    // The 20 fixed entries observed via GetPaletteEntries(DEFAULT_PALETTE).
+    // Stock entries are readable, never charged against guest ownership or mutated.
+    private static readonly PaletteEntry16[] StockPalette =
+    [
+        new(0, 0, 0, 0), new(128, 0, 0, 0), new(0, 128, 0, 0), new(128, 128, 0, 0),
+        new(0, 0, 128, 0), new(128, 0, 128, 0), new(0, 128, 128, 0), new(192, 192, 192, 0),
+        new(192, 220, 192, 0), new(166, 202, 240, 0), new(255, 251, 240, 0), new(160, 160, 164, 0),
+        new(128, 128, 128, 0), new(255, 0, 0, 0), new(0, 255, 0, 0), new(255, 255, 0, 0),
+        new(0, 0, 255, 0), new(255, 0, 255, 0), new(0, 255, 255, 0), new(255, 255, 255, 0)
+    ];
+
+    internal static ReadOnlyMemory<PaletteEntry16> DefaultEntries => StockPalette;
+
+    private PaletteEntry16[]? PaletteEntries(ushort handle) =>
+        handle == DefaultPaletteHandle ? StockPalette : palettes.GetValueOrDefault(handle);
 
     /// <summary>Logical palettes owned by this guest, independent of any HDC.</summary>
     public int LivePaletteCount => palettes.Count;
@@ -34,6 +54,7 @@ public sealed partial class Win16Drawing
         }
         ushort previous = context.Palette.Handle;
         context.Palette = (palette, forceBackground);
+        context.PaletteEntries = PaletteEntries(palette)!;
         return previous;
     }
 
@@ -49,7 +70,36 @@ public sealed partial class Win16Drawing
         return 0;
     }
 
+    internal int PaletteSize(ushort handle) => PaletteEntries(handle)?.Length ?? 0;
+
+    /// <summary>Replace entries on the existing logical object. All selecting DCs share the same handle.</summary>
+    internal void UpdatePalette(ushort handle, int first, ReadOnlySpan<PaletteEntry16> entries) =>
+        entries.CopyTo(palettes[handle].AsSpan(first));
+
+    // The original restores the stock palette after every draw. Painted indices
+    // still belong to the palette that produced them, even while deselected.
+    internal void AnimatePalette(ushort handle, int first, ReadOnlySpan<PaletteEntry16> entries)
+    {
+        var palette = palettes[handle];
+        for (int i = 0; i < entries.Length; i++)
+        {
+            ref var old = ref palette[first + i];
+            if (old.Reserved) old = entries[i] with { Flags = old.Flags };
+        }
+        foreach (var dc in contexts.Values)
+            if (!dc.IsMemory) dc.Surface.RefreshPalette(handle, palette, first, entries.Length);
+    }
+
+    private bool DeletePalette(ushort handle)
+    {
+        if (contexts.Values.Any(dc => dc.Palette.Handle == handle)) return false;
+        // Freeze the last RGB values before the guest can reuse this handle.
+        foreach (var dc in contexts.Values)
+            if (!dc.IsMemory) dc.Surface.DetachPalette(handle);
+        return palettes.Remove(handle);
+    }
+
     /// <summary>Detached diagnostic snapshot, or null for an unknown or retired palette.</summary>
     public PaletteEntry16[]? CopyPaletteEntries(ushort handle) =>
-        palettes.TryGetValue(handle, out var entries) ? entries.ToArray() : null;
+        PaletteEntries(handle)?.ToArray();
 }

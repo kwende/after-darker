@@ -21,7 +21,7 @@ internal sealed class Win16DeviceContext(PixelSurface? display, bool isMemory = 
     public T Draw<T>(Func<PixelSurface, T> operation)
     {
         if (IsMonochrome) throw new NotSupportedException("General drawing into monochrome bitmaps is unsupported.");
-        return Surface.WithClip(Clip, operation);
+        return Surface.WithDrawingState(Clip, PaletteEntries, IsMemory ? (ushort)0 : Palette.Handle, operation);
     }
     /// <summary>Copy a decoded DIB without admitting arbitrary color drawing into a mask.</summary>
     public int CopyDib(DecodedBitmap image, short x, short y)
@@ -57,14 +57,15 @@ internal sealed class Win16DeviceContext(PixelSurface? display, bool isMemory = 
     /// <summary>Polygon uses ALTERNATE (1) initially. WINDING (2) counts signed edge crossings.</summary>
     public ushort PolygonFillMode { get; set; } = 1;
     /// <summary>The narrow default-bitmap operation observed before Punch Out selects its owned bitmap.</summary>
-    public int DrawRectangle(Rectangle16 rectangle, uint? pen, uint? brush)
+    public int DrawRectangle(Rectangle16 rectangle, Win16Pen? pen, uint? brush)
     {
         if (IsMonochrome && selectedSurface is not null)
             throw new NotSupportedException("Rectangle on an owned monochrome bitmap is unsupported.");
-        if (selectedSurface is null && (pen is not (null or 0 or 0xFFFFFF) || brush is not (null or 0 or 0xFFFFFF)))
+        if (selectedSurface is null && (pen?.Color is not (null or 0 or 0xFFFFFF) || brush is not (null or 0 or 0xFFFFFF)))
             throw new NotSupportedException("Default monochrome Rectangle supports black/white objects only.");
-        return (selectedSurface ?? defaultMonochromePixel).WithClip(Clip, destination =>
-            destination.Rectangle(rectangle, pen ?? 0, pen is not null, brush, Mix, WindowOrigin));
+        return (selectedSurface ?? defaultMonochromePixel).WithDrawingState(Clip, PaletteEntries,
+            IsMemory ? (ushort)0 : Palette.Handle, destination =>
+            destination.Rectangle(rectangle, pen?.Color ?? 0, pen?.Width ?? 0, brush, Mix, WindowOrigin));
     }
     /// <summary>True for a guest-created DC which accepts bitmap selection; host display DCs do not.</summary>
     public bool IsMemory { get; } = isMemory;
@@ -88,6 +89,8 @@ internal sealed class Win16DeviceContext(PixelSurface? display, bool isMemory = 
     public ushort SelectedPen { get; set; } = Win16Drawing.BlackPenHandle;
     /// <summary>Each DC starts with the stock palette, independent of its source DC or selected bitmap.</summary>
     public (ushort Handle, bool ForceBackground) Palette { get; set; } = (Win16Drawing.DefaultPaletteHandle, false);
+    /// <summary>Live entries of the selected logical palette. Memory bitmaps keep resolved RGB only.</summary>
+    public ReadOnlyMemory<PaletteEntry16> PaletteEntries { get; set; } = Win16Drawing.DefaultEntries;
     /// <summary>Brush selection is independent of the pen; a new DC begins with the stock white brush.</summary>
     public ushort SelectedBrush { get; set; } = Win16Drawing.WhiteBrushHandle;
     /// <summary>Current horizontal coordinate used as the next LineTo starting point.</summary>

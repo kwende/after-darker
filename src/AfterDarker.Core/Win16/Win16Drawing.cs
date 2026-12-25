@@ -82,6 +82,7 @@ public sealed partial class Win16Drawing
             10 => checked((short)display.Height), // VERTRES
             12 => 24, // BITSPIXEL
             14 => 1, // PLANES
+            104 => 0, // SIZEPALETTE: true-color display, no hardware palette
             _ => throw new NotSupportedException($"Unsupported GetDeviceCaps index {index} for HDC {hdc:X4}.")
         };
     }
@@ -121,11 +122,11 @@ public sealed partial class Win16Drawing
     public ushort CreatePen(short style, short width, uint color)
     {
         if (style != 0 || width is < 0 or > 3)
-            throw new NotSupportedException($"Only solid RGB/PALETTERGB pens of width zero through three are supported (style={style}, width={width}, color={color:X8}).");
-        uint rgb = Win16Color.ResolveSolidRgb(color);
+            throw new NotSupportedException($"Only solid pens of width zero through three are supported (style={style}, width={width}, color={color:X8}).");
+        uint colorRef = Win16Color.PenOrBrush(color);
         for (ushort handle = FirstPen; handle < FirstPen + PenCapacity; handle++)
         {
-            if (!pens.TryAdd(handle, new(rgb, Math.Max(1, (int)width)))) continue;
+            if (!pens.TryAdd(handle, new(colorRef, Math.Max(1, (int)width)))) continue;
             PeakPenCount = Math.Max(PeakPenCount, pens.Count);
             return handle;
         }
@@ -134,10 +135,10 @@ public sealed partial class Win16Drawing
     /// <summary>Create a solid brush in a bounded handle range disjoint from pens and stock objects.</summary>
     public ushort CreateSolidBrush(uint color)
     {
-        uint rgb = Win16Color.ResolveSolidRgb(color);
+        uint colorRef = Win16Color.PenOrBrush(color);
         for (ushort handle = FirstBrush; handle < FirstBrush + BrushCapacity; handle++)
         {
-            if (!brushColors.TryAdd(handle, rgb)) continue;
+            if (!brushColors.TryAdd(handle, colorRef)) continue;
             PeakBrushCount = Math.Max(PeakBrushCount, brushColors.Count);
             return handle;
         }
@@ -169,7 +170,7 @@ public sealed partial class Win16Drawing
         if (bitmaps.ContainsKey(handle)) return DeleteBitmap(handle);
         if (regions.Remove(handle)) return true;
         if (palettes.ContainsKey(handle))
-            return !contexts.Values.Any(dc => dc.Palette.Handle == handle) && palettes.Remove(handle);
+            return DeletePalette(handle);
         if (handle is BlackPenHandle or WhitePenHandle or NullPenHandle or BlackBrushHandle or WhiteBrushHandle or NullBrushHandle) return true;
         if (contexts.Values.Any(context => context.SelectedPen == handle || context.SelectedBrush == handle)) return false;
         return pens.Remove(handle) || brushColors.Remove(handle);
@@ -183,15 +184,14 @@ public sealed partial class Win16Drawing
         deviceContext.CurrentY = destinationY;
         return previous;
     }
-    /// <summary>Draw from the current point, excluding the endpoint, then move the current point to that endpoint.</summary>
+    /// <summary>Draw from the current point, then move to the endpoint. Thin lines exclude it and wide strokes have round caps.</summary>
     public bool LineTo(ushort hdc, short destinationX, short destinationY)
     {
         Win16DeviceContext deviceContext = RequireDeviceContext(hdc);
         Win16Pen? pen = SelectedPen(deviceContext);
-        if (pen is { Width: 2 }) throw new NotSupportedException("Width-two LineTo is not implemented; Ellipse supports that width.");
-        int changedPixels = pen is null ? 0 : deviceContext.Draw(surface => pen.Width == 3
+        int changedPixels = pen is null ? 0 : deviceContext.Draw(surface => pen.Width > 1
             ? surface.WideLine(deviceContext.CurrentX, deviceContext.CurrentY, destinationX, destinationY,
-                pen.Color, deviceContext.Mix, deviceContext.WindowOrigin)
+                pen.Color, deviceContext.Mix, deviceContext.WindowOrigin, pen.Width)
             : surface.Line(deviceContext.CurrentX, deviceContext.CurrentY, destinationX, destinationY,
                 pen.Color, deviceContext.Mix, deviceContext.WindowOrigin));
         LastOperation = new("LineTo", hdc, new(deviceContext.CurrentX, deviceContext.CurrentY, destinationX, destinationY), changedPixels);
@@ -214,13 +214,26 @@ public sealed partial class Win16Drawing
         return true;
     }
 
-    /// <summary>Fill a rectangle and optionally outline it with a one-pixel pen; leave the current point unchanged.</summary>
+    /// <summary>Vertigo draws sectors with identical colors on both sides of the pen/brush boundary.</summary>
+    public bool Pie(ushort hdc, Rectangle16 bounds, Point16 start, Point16 end)
+    {
+        var dc = RequireDeviceContext(hdc);
+        var pen = SelectedPen(dc);
+        if (pen is not { Width: 1 } || SelectedBrushColor(dc) != pen.Color || dc.Mix != RasterMix.CopyPen)
+            throw new NotSupportedException("Pie requires a matching solid brush and one-pixel pen in copy mode.");
+        int changed = dc.Draw(surface => surface.Pie(bounds, start, end, pen.Color, dc.WindowOrigin));
+        LastOperation = new("Pie", hdc, bounds, changed);
+        if (OperationCount < long.MaxValue) OperationCount++;
+        return true;
+    }
+
+    /// <summary>Fill a rectangle and optionally outline it with a one- or three-pixel pen; leave the current point unchanged.</summary>
     public bool Rectangle(ushort hdc, Rectangle16 rectangle)
     {
         Win16DeviceContext deviceContext = RequireDeviceContext(hdc);
         Win16Pen? pen = SelectedPen(deviceContext);
-        if (pen is { Width: not 1 }) throw new NotSupportedException("Rectangle supports a null or one-pixel pen only.");
-        int changedPixels = deviceContext.DrawRectangle(rectangle, pen?.Color, SelectedBrushColor(deviceContext));
+        if (pen is { Width: 2 }) throw new NotSupportedException("Rectangle with an even-width pen is unsupported.");
+        int changedPixels = deviceContext.DrawRectangle(rectangle, pen, SelectedBrushColor(deviceContext));
         LastOperation = new("Rectangle", hdc, rectangle, changedPixels);
         if (OperationCount < long.MaxValue) OperationCount++;
         return true;

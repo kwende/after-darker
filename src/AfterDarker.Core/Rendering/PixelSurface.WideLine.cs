@@ -14,7 +14,7 @@ public sealed partial class PixelSurface
         RasterMix mix = RasterMix.CopyPen, Point16 origin = default) =>
         WideLine(startX, startY, endX, endY, color, mix, origin, 3);
 
-    /// <summary>Use the same capsule for two-pixel polylines, centering even widths between pixels.</summary>
+    /// <summary>Use the same capsule for two-pixel strokes, centering even widths between pixels.</summary>
     internal int WideLine(short startX, short startY, short endX, short endY, uint color,
         RasterMix mix, Point16 origin, int width)
     {
